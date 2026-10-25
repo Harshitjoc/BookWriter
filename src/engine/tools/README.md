@@ -80,6 +80,7 @@ one book, are in `.claude/skills/block/references/photo-blocks.md`.
 | Tool | What it does | Run it |
 |---|---|---|
 | `make-video.mjs` | Reads `books/<slug>/storyboard.json` and makes an mp4: the title card, real book pages, and engine-drawn figures/diagrams; the local Windows voice reads the narration; the caption is burned in and written to `captions.srt`; ffmpeg joins the scenes. Writes only into `books/<slug>/video/` (gitignored) and never edits a page. | `node src/engine/tools/make-video.mjs books/<slug> [--out talk.mp4]` |
+| `make-shorts.mjs` | Researches public YouTube Shorts formats, ideates loopable vertical clips from book pages, voices with SAPI, adds SFX, and renders 9:16 to mp4. Writes only into `books/<slug>/shorts/` (gitignored). | `npm run shorts -- books/<slug> [--list] [--pick N]` |
 
 `--silent` skips the voice and paces scenes from the word count, which is how the tests run.
 `--width 640` renders a quick look. `--no-captions` turns off both the burned line and the

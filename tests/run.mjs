@@ -55,6 +55,7 @@ const SUITES = [
   { name: 'templates', file: path.join(HERE, 'templates.test.mjs') },
   { name: 'studio', file: path.join(HERE, 'studio.test.mjs') },
   { name: 'video', file: path.join(HERE, 'video.test.mjs') },
+  { name: 'shorts', file: path.join(HERE, 'shorts.test.mjs') },
   { name: 'ship', file: path.join(HERE, 'ship.test.mjs') },
   { name: 'ui', file: path.join(HERE, 'ui.test.mjs') },
   { name: 'regress', file: path.join(ROOT, 'src', 'engine', 'tools', 'regress.mjs') },

@@ -18,7 +18,8 @@ No account, no hosted service, nothing to sign up for. The canvas is the guarant
 you see is what comes out of the printer. The whole engine runs locally from a command
 line, and there is an optional browser cockpit (`npm run ui`) if you would rather point and
 click — see [`src/client/`](src/client/). Either way you are authoring against the same
-canvas, because it is the engine, not the interface, that draws the pages.
+canvas, because it is the engine, not the interface, that draws the pages. Turn book pages
+into vertical Shorts with `npm run shorts -- books/<slug>`.
 
 **New here? Read [the guide](docs/GUIDE.md).** It goes from an empty folder to a printable
 book in one sitting.

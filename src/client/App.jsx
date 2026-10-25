@@ -13,6 +13,7 @@ import FromSourcePanel from './panels/FromSourcePanel.jsx';
 import DiagramStudio from './panels/DiagramStudio.jsx';
 import StoryboardPanel from './panels/StoryboardPanel.jsx';
 import VideoPanel from './panels/VideoPanel.jsx';
+import ShortsPanel from './panels/ShortsPanel.jsx';
 import BoardPanel from './panels/BoardPanel.jsx';
 import DashboardPanel from './panels/DashboardPanel.jsx';
 import ExportPanel from './panels/ExportPanel.jsx';
@@ -761,6 +762,7 @@ export default function App() {
             {tab === 'video' ? (
               <VideoPanel key={slug} book={slug} onStoryboard={() => setTab('storyboard')} />
             ) : null}
+            {tab === 'shorts' ? <ShortsPanel key={slug} book={slug} /> : null}
             {tab === 'board' ? <BoardPanel book={slug} onPickPage={goToSheet} /> : null}
             {tab === 'dashboard' ? <DashboardPanel book={slug} onPickPage={goToSheet} /> : null}
             {tab === 'export' ? <ExportPanel book={slug} onDone={reloadBooks} /> : null}

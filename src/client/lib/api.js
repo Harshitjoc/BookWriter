@@ -178,6 +178,24 @@ export function storyboardPlan(payload, { onLine, onStart, signal } = {}) {
   return stream('/api/storyboard/plan', { keys: loadKeys(), ...payload }, { onLine, onStart }, signal);
 }
 
+export const getShorts = (book, opts = {}) => {
+  const params = new URLSearchParams({ book, action: opts.action || 'list' });
+  if (opts.offline) params.set('offline', '1');
+  if (opts.refresh) params.set('refresh', '1');
+  if (opts.max != null) params.set('max', String(opts.max));
+  if (opts.name) params.set('name', opts.name);
+  return json(`/api/shorts?${params.toString()}`);
+};
+
+export const getShortsPlan = (book) => getShorts(book, { action: 'plan' });
+
+export const renderShorts = (book, payload = {}) =>
+  json('/api/shorts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book, action: 'render', ...payload }),
+  });
+
 /* Runs a tool and streams its output back through onLine as it arrives, so the
    console fills in live rather than appearing all at once when it finishes.
    Resolves with { code, result }. */

@@ -46,6 +46,9 @@ import { splitSheets, readBookHtml } from '../engine/tools/lib/book-html.mjs';
 import { normalizeLang, resolveDirection } from '../engine/tools/lib/locale.mjs';
 import { planStoryboard, clampScenes } from '../engine/tools/plan-storyboard.mjs';
 import { validateStoryboard, estimateDurationMs } from '../shared/storyboard.js';
+import { ideateShorts } from '../engine/tools/shorts/ideate.mjs'; // eslint-disable-line no-unused-vars
+import { renderShorts } from '../engine/tools/shorts/compose.mjs'; // eslint-disable-line no-unused-vars
+import { SHORTS_ASPECTS, SHORTS_ASPECT_IDS, DEFAULT_SHORTS_ASPECT, DEFAULT_SHORTS_FPS, normalizeShortsPlan, validateShortsPlan } from '../shared/shorts-schema.js'; // eslint-disable-line no-unused-vars
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dir, '../..');          // the repo root
@@ -267,6 +270,44 @@ function toolFor(name, book, args) {
     case 'shot': {
       const target = args?.edition ? path.join(dir, `book-${args.edition}.html`) : bookHtml;
       return { a: ['shot.mjs', target], cwd: ROOT, label: `shot ${path.relative(ROOT, target)}` };
+    }
+    case 'shorts': {
+      const a = ['make-shorts.mjs', dir];
+      if (args?.list) a.push('--list');
+      if (args?.pick != null && args.pick !== '') {
+        const p = Number(args.pick);
+        if (!Number.isInteger(p) || p < 1) return { error: 'pick must be a whole number of 1 or more' };
+        a.push('--pick', String(p));
+      }
+      if (args?.trend != null && String(args.trend).trim()) a.push('--trend', String(args.trend).trim());
+      if (args?.angle != null && String(args.angle).trim()) a.push('--angle', String(args.angle).trim());
+      if (args?.aspect && SHORTS_ASPECTS[args.aspect]) a.push('--aspect', String(args.aspect));
+      if (args?.width != null && args.width !== '') {
+        const w = Number(args.width);
+        if (!Number.isInteger(w) || w < 160 || w > 1920) return { error: 'width must be a whole number from 160 to 1920' };
+        a.push('--width', String(w));
+      }
+      if (args?.fps != null && args.fps !== '') {
+        const f = Number(args.fps);
+        if (!Number.isInteger(f) || f < 12 || f > 60) return { error: 'fps must be a whole number from 12 to 60' };
+        a.push('--fps', String(f));
+      }
+      if (args?.voice != null && String(args.voice).trim()) {
+        const v = String(args.voice).trim();
+        if (v.length > 80 || /[\r\n]/.test(v)) return { error: 'voice must be a single voice name' };
+        a.push('--voice', v);
+      }
+      if (args?.silent) a.push('--silent');
+      if (args?.noSfx) a.push('--no-sfx');
+      if (args?.noLoop) a.push('--no-loop');
+      if (args?.offline) a.push('--offline');
+      if (args?.refreshTrends) a.push('--refresh-trends');
+      if (args?.maxIdeas != null && args.maxIdeas !== '') {
+        const m = Number(args.maxIdeas);
+        if (!Number.isInteger(m) || m < 1 || m > 8) return { error: 'max-ideas must be a whole number from 1 to 8' };
+        a.push('--max-ideas', String(m));
+      }
+      return { a, cwd: ROOT, label: `shorts ${book}${args?.list ? ' --list' : ''}` };
     }
     /* The film tool reads the saved plan and writes only into the book's
        gitignored video/ folder. The cockpit never passes a path: the output

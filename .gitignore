@@ -29,6 +29,10 @@ pages/**/page*.png
 # books/<slug>/video/. All regenerable from the storyboard; none of it is source.
 books/**/video/
 
+# make-shorts.mjs writes stills, clips, voice, sfx and the finished mp4 into
+# books/<slug>/shorts/. Regenerable from the plan; none of it is source.
+books/**/shorts/
+
 # A production build of the cockpit (if you ever run `vite build`). The cockpit
 # normally runs from source through Vite in middleware mode and writes no output.
 dist/

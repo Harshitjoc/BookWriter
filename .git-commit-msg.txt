@@ -1,0 +1,7 @@
+Add vertical Shorts pipeline from book pages
+
+- Research public YouTube Shorts formats (offline catalog + transcript/oEmbed)
+- Ideate loopable 15-25s clips from book HTML content with format DNA
+- Render 9:16 shorts with SAPI voice, procedural SFX, and loop frame
+- Add /api/shorts endpoints and Shorts panel in cockpit
+- Add npm run shorts, docs, and tests

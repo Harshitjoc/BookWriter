@@ -55,6 +55,17 @@ export const PROVIDERS = {
     modelEnv: 'LMSTUDIO_MODEL',
     blurb: 'Local models via LM Studio. Start the server first.',
   },
+  omniroute: {
+    label: 'OmniRoute',
+    kind: 'openai',
+    baseUrl: 'http://localhost:20128/v1',
+    baseUrlEnv: 'OMNIROUTE_BASE_URL',
+    cost: 'free-tier',
+    key: 'OMNIROUTE_API_KEY',
+    model: 'auto',
+    modelEnv: 'OMNIROUTE_MODEL',
+    blurb: 'Local AI gateway via OmniRoute. Routes to free models automatically.',
+  },
 
   /* ---- free tier. A key, no card, but the quota is the provider\'s to change. */
   gemini: {
@@ -254,7 +265,7 @@ function explain(status, body) {
  */
 export async function complete(
   r,
-  { system, user, temperature = 0.4, maxTokens = 4000, seed = null, signal, fetchImpl = fetch, cache = null }
+  { system, user, temperature = 0.4, maxTokens = 4000, seed = null, signal, fetchImpl = fetch, cache = null, jsonMode = false }
 ) {
   if (!r?.baseUrl) throw new Error('complete() needs a resolved provider from resolve()');
 
@@ -265,16 +276,15 @@ export async function complete(
   if (r.kind === 'openai') {
     url = `${r.baseUrl.replace(/\/$/, '')}/chat/completions`;
     headers.Authorization = `Bearer ${r.apiKey || 'local'}`;
-    body = {
-      model: r.model,
-      messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: user }],
-      temperature,
-      max_tokens: maxTokens,
-      stream: false,
-      /* A seed a provider honours makes a page repeatable even off the cache.
-         Only the OpenAI-shaped providers accept it; the others ignore it. */
-      ...(seed != null ? { seed } : {}),
-    };
+  body = {
+    model: r.model,
+    messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: user }],
+    temperature,
+    max_tokens: maxTokens,
+    stream: false,
+    ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+    ...(seed != null ? { seed } : {}),
+  };
   } else if (r.kind === 'gemini') {
     url = `${r.baseUrl.replace(/\/$/, '')}/models/${r.model}:generateContent`;
     headers['x-goog-api-key'] = r.apiKey;

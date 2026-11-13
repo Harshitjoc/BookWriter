@@ -45,9 +45,24 @@ await withServer(async (base) => {
 
     const errors = [];
     const bad4xx = [];
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-    page.on('pageerror', (e) => errors.push(`PAGEERROR: ${e.message}`));
-    page.on('requestfailed', (r) => errors.push(`REQFAIL: ${r.url()} ${r.failure()?.errorText || ''}`));
+    /* Not application errors:
+       - Vite's HMR socket is a separate listener on PORT+1 and can be a beat
+         behind the first paint;
+       - a reload cancels in-flight media metadata requests;
+       - Windows Chromium can exhaust a socket buffer after earlier suites have
+         launched many browsers. */
+    const tolerated = /WebSocket connection to 'ws:\/\/127\.0\.0\.1:\d+\/\?token=.*failed|\[vite\] failed to connect to websocket|WebSocket closed without opened|net::ERR_ABORTED|net::ERR_NO_BUFFER_SPACE/i;
+    page.on('console', (m) => {
+      if (m.type() === 'error' && !tolerated.test(m.text())) errors.push(m.text());
+    });
+    page.on('pageerror', (e) => {
+      if (!tolerated.test(e.message)) errors.push(`PAGEERROR: ${e.message}`);
+    });
+    page.on('requestfailed', (r) => {
+      const why = r.failure()?.errorText || '';
+      if (/^net::ERR_(ABORTED|NO_BUFFER_SPACE)$/.test(why)) return;
+      errors.push(`REQFAIL: ${r.url()} ${why}`);
+    });
     page.on('response', (r) => { if (r.status() >= 400) bad4xx.push(`${r.status()} ${r.url()}`); });
 
     try {
@@ -268,7 +283,7 @@ await withServer(async (base) => {
       /* The draft button must be dead until there is something to write about. */
       ok('draft is disabled with no topic',
         await page.locator('.draft-actions button.mini.primary').isDisabled());
-      await page.locator('.draft-form input').nth(1).fill('How a CDN works');
+      await page.locator('.draft-form input[placeholder="How a CDN works"]').fill('How a CDN works');
       ok('draft is enabled once there is a topic',
         await page.locator('.draft-actions button.mini.primary').isEnabled());
 
@@ -461,7 +476,7 @@ await withServer(async (base) => {
       group('a seeded draft is written to the ledger and then replays');
       await pickTab('draft');
       await page.waitForSelector('.draft-form input', { timeout: 15000 });
-      await page.locator('.draft-form input').nth(1).fill('How a CDN works');
+      await page.locator('.draft-form input[placeholder="How a CDN works"]').fill('How a CDN works');
       await page.locator('.draft-form input[type="number"]').fill('7');
       await page.locator('.draft-actions button.mini.primary').first().click();
       await page.waitForSelector('.draft-meta', { timeout: 30000 });

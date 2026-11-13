@@ -20,6 +20,10 @@
    build-book.mjs the command line does. Nothing here re-implements the engine;
    it only drives it and shows you what it said.
    ========================================================================== */
+import dotenv from 'dotenv';
+/* Tests opt out so a developer's .env keys cannot make the suite behave
+   differently on their machine than in CI. */
+if (!process.env.PROOFPRESS_NO_DOTENV) dotenv.config();
 import http from 'node:http';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
@@ -29,7 +33,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 /* The drafting path. engine/tools stays dependency-free and the UI stays out of
    the engine's business: the UI calls the same module the CLI does. */
-import { listProviders, resolve as resolveProvider } from '../engine/tools/llm.mjs';
+import { listProviders, PROVIDERS, resolve as resolveProvider } from '../engine/tools/llm.mjs';
 import { draftBlock, resolveArchetype } from '../engine/tools/draft-block.mjs';
 import { mergeEnv } from '../shared/byok.js';
 import { intake } from '../engine/tools/source-intake.mjs';
@@ -81,6 +85,74 @@ const json = (res, code, body) => {
   res.end(s);
 };
 const fail = (res, code, msg) => json(res, code, { error: msg });
+
+/* Turn common shorts render errors into actionable guidance. */
+function enhanceShortsError(raw) {
+  const s = String(raw || '');
+  if (/ffmpeg.*not found|ENOENT.*ffmpeg|command not found.*ffmpeg/i.test(s)) {
+    return 'ffmpeg not found in PATH. Install ffmpeg (winget install ffmpeg / brew install ffmpeg / apt install ffmpeg) and restart the server.';
+  }
+  if (/Executable doesn't exist|playwright install|chromium.*not found|browser.*missing/i.test(s)) {
+    return 'Playwright Chromium not installed. Run `npx playwright install chromium` and restart the server.';
+  }
+  if (/SAPI|SpeechSynthesizer|voice.*not available|Windows.*voice|text-to-speech/i.test(s) && process.platform !== 'win32') {
+    return 'Voice synthesis requires Windows SAPI. On macOS/Linux, enable "silent" mode (uncheck "voice") or use --silent flag.';
+  }
+  if (/no such file|ENOENT/i.test(s)) {
+    return `Missing file or dependency: ${s.split('\n')[0].slice(0, 200)}`;
+  }
+  if (/timeout|timed out/i.test(s)) {
+    return 'Render timed out. Try a shorter clip or check system resources.';
+  }
+  return s.slice(0, 500);
+}
+
+/* Run a node tool and collect its JSON summary.
+ *
+ * Streams are consumed and the exit is awaited in one place so there is no
+ * race between `for await` finishing and the `close` event firing; stdout is
+ * capped so a runaway tool cannot exhaust memory. */
+function runNodeJson(script, args, {
+  cwd = ROOT,
+  env = process.env,
+  timeoutMs = 15 * 60 * 1000,
+} = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [path.join(TOOLS, script), ...args], {
+      cwd,
+      env,
+      windowsHide: true,
+    });
+    const CAP = 4 * 1024 * 1024;
+    const cap = (s) => (s.length > CAP ? s.slice(-CAP) : s);
+    let out = '';
+    let err = '';
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (d) => { out = cap(out + d); });
+    child.stderr.on('data', (d) => { err = cap(err + d); });
+
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      finish({ code: null, out, err: `${err}\ntimed out after ${Math.round(timeoutMs / 1000)}s` });
+    }, timeoutMs);
+    child.on('error', (e) => finish({ code: null, out, err: `${err}\n${e.message}` }));
+    child.on('close', (code) => finish({ code, out, err }));
+  });
+}
+
+function parseToolJson(out) {
+  const start = out.indexOf('{');
+  if (start === -1) throw new Error('no JSON in output');
+  return JSON.parse(out.slice(start));
+}
 
 /* A book slug has to be a plain folder name, and the folder has to resolve
    inside books/. Anything else is a traversal attempt, not a typo. */
@@ -272,7 +344,7 @@ function toolFor(name, book, args) {
       return { a: ['shot.mjs', target], cwd: ROOT, label: `shot ${path.relative(ROOT, target)}` };
     }
     case 'shorts': {
-      const a = ['make-shorts.mjs', dir];
+      const a = ['make-shorts.mjs', `books/${book}`];
       if (args?.list) a.push('--list');
       if (args?.pick != null && args.pick !== '') {
         const p = Number(args.pick);
@@ -1054,6 +1126,90 @@ async function handleApi(req, res, url) {
     return json(res, 200, { providers: listProviders() });
   }
 
+  /* Which models a provider advertises, so the UI can offer a pick list instead
+     of making the user type a model id from memory. OmniRoute, Ollama and LM
+     Studio all expose GET /v1/models; this endpoint proxies it with the right
+     auth header so keys never reach the browser. */
+  if (p === '/api/models' && (req.method === 'GET' || req.method === 'POST')) {
+    const providerId = url.searchParams.get('provider');
+    if (!providerId) return fail(res, 400, 'provider is required');
+    const provider = PROVIDERS[providerId];
+    if (!provider) return fail(res, 400, `unknown provider "${providerId}"`);
+    if (!provider.baseUrl) return fail(res, 400, `provider "${providerId}" has no model endpoint`);
+
+    /* Keys ride the request body (POST) or a base64 query param (GET), and win
+       over .env for this one call only, the same way every other endpoint does. */
+    const keysFromQuery = () => {
+      const b64 = url.searchParams.get('keys');
+      if (!b64) return {};
+      try {
+        const parsed = JSON.parse(Buffer.from(b64, 'base64').toString());
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+      } catch { return {}; }
+    };
+
+    const send = async (keys) => {
+      const cleanKeys = keys && typeof keys === 'object' && !Array.isArray(keys) ? keys : {};
+      const serverEnv = mergeEnv(process.env, cleanKeys);
+      const apiKey = provider.key ? serverEnv[provider.key] : null;
+      if (provider.key && !apiKey) {
+        return fail(res, 400, `set ${provider.key} to list ${provider.label} models`);
+      }
+
+      const headers = {};
+      if (provider.kind === 'gemini') headers['x-goog-api-key'] = apiKey;
+      else if (provider.kind === 'anthropic') {
+        headers['x-api-key'] = apiKey;
+        headers['anthropic-version'] = '2023-06-01';
+      } else if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      try {
+        const r = await fetch(`${provider.baseUrl.replace(/\/$/, '')}/models`, {
+          headers,
+          signal: controller.signal,
+        });
+        if (!r.ok) return fail(res, r.status, `${provider.label} returned ${r.status}`);
+        const body = await r.json().catch(() => ({}));
+        /* OpenAI-shaped providers answer { data: [{ id }] }; Gemini answers
+           { models: [{ name: "models/…" }] }. Anthropic is OpenAI-shaped. */
+        const ids = provider.kind === 'gemini'
+          ? (body.models || [])
+            .filter((m) => m && typeof m.name === 'string')
+            .map((m) => m.name.replace(/^models\//, ''))
+          : (body.data || [])
+            .filter((m) => m && typeof m.id === 'string')
+            .map((m) => m.id);
+        return json(res, 200, { provider: providerId, models: ids.sort() });
+      } catch (e) {
+        return fail(res, 502, `could not reach ${providerId}: ${e.message}`);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    if (req.method === 'GET') { await send(keysFromQuery()); return; }
+    let body = '';
+    req.on('data', (d) => { body += d; if (body.length > 1e6) req.destroy(); });
+    req.on('end', async () => {
+      let keys = {};
+      try {
+        const parsed = JSON.parse(body || '{}');
+        /* The UI posts { keys: { NAME: value } }; older callers posted the map
+           directly. Accept both so the endpoint cannot silently lose a key. */
+        keys = parsed && typeof parsed.keys === 'object' && !Array.isArray(parsed.keys)
+          ? parsed.keys
+          : parsed;
+      } catch { /* malformed body means no keys */ }
+      if (!keys || typeof keys !== 'object' || Array.isArray(keys) || !Object.keys(keys).length) {
+        keys = keysFromQuery();
+      }
+      await send(keys);
+    });
+    return;
+  }
+
   /* The script font packs the engine advertises, so the "from source" panel can
      offer exactly these and nothing else. */
   if (p === '/api/font-packs') {
@@ -1096,6 +1252,114 @@ async function handleApi(req, res, url) {
     } catch { /* none yet */ }
     files.sort((a, b2) => a.page - b2.page);
     return json(res, 200, { shots: files });
+  }
+
+  /* GET /api/shorts?book=slug&action=list[&offline=1&max=8]
+     -> { slug, book, trend, ideas: [{n, title, hook, angle, format, trend, source, reference, seconds}] }
+     GET /api/shorts?book=slug&action=plan
+     -> { plan: {...} } or { plan: null }
+     POST /api/shorts { book, action: 'render', pick, trend, angle, aspect, width, fps, voice, silent, noSfx, noLoop, offline, refreshTrends, maxIdeas }
+     -> { ok: true, book, file, aspect, size, fps, scenes, seconds, voice, sfx, loopable, format, trend, reference, elapsedSec }
+  */
+  if (p === '/api/shorts') {
+    if (req.method === 'GET') {
+      const slug = url.searchParams.get('book');
+      const b = bookFiles(slug);
+      if (!b) return fail(res, 404, `no such book: ${slug}`);
+      const dir = b.dir;
+      const action = url.searchParams.get('action') || 'list';
+
+      if (action === 'plan') {
+        const planFile = path.join(dir, 'shorts', 'shorts-plan.json');
+        let plan = null;
+        try { plan = JSON.parse(await fsp.readFile(planFile, 'utf8')); } catch { /* none */ }
+        return json(res, 200, { plan });
+      }
+
+      // action === 'list' (default)
+      const offline = url.searchParams.get('offline') === '1';
+      const maxRaw = url.searchParams.get('max');
+      const max = Math.min(8, Math.max(1, Math.trunc(Number(maxRaw)) || 8));
+      const refresh = url.searchParams.get('refresh') === '1';
+
+      const { code, out, err } = await runNodeJson('make-shorts.mjs', [
+        `books/${slug}`,
+        '--list',
+        '--json',
+        ...(offline ? ['--offline'] : []),
+        ...(refresh ? ['--refresh-trends'] : []),
+        '--max-ideas', String(max),
+      ]);
+      if (code !== 0) return fail(res, 500, err || 'shorts ideation failed');
+
+      let result;
+      try { result = parseToolJson(out); }
+      catch (e) { return fail(res, 500, `could not parse shorts output: ${e.message}`); }
+
+      function publicIdea(idea, i) {
+        return {
+          n: i + 1,
+          title: idea.title,
+          hook: idea.hook,
+          angle: idea.angle,
+          format: idea.format || idea.trend?.format || null,
+          trend: idea.trend?.title || null,
+          source: idea.trend?.source || null,
+          reference: idea.trend?.reference?.url || null,
+          seconds: idea.targetSec,
+        };
+      }
+
+      return json(res, 200, {
+        slug: result.slug,
+        book: result.bookContext?.title,
+        trend: result.trend,
+        ideas: result.ideas.map(publicIdea),
+      });
+    }
+
+    if (req.method === 'POST') {
+      let body = '';
+      req.on('data', (d) => { body += d; if (body.length > 1e6) req.destroy(); });
+      req.on('end', async () => {
+        let args;
+        try { args = JSON.parse(body || '{}'); }
+        catch { return fail(res, 400, 'invalid JSON'); }
+        if (!args || typeof args !== 'object' || Array.isArray(args)) {
+          return fail(res, 400, 'body must be a JSON object');
+        }
+
+        /* For POST, book may arrive in the body rather than the query string. */
+        const slug = args.book || url.searchParams.get('book');
+        const b = bookFiles(slug);
+        if (!b) return fail(res, 404, `no such book: ${slug}`);
+
+        const action = args.action || 'render';
+        if (action !== 'render') return fail(res, 400, 'only action=render is supported for POST');
+
+        const spec = toolFor('shorts', slug, args);
+        if (spec.error) return fail(res, 400, spec.error);
+        // Force JSON output for parsing
+        spec.a.push('--json');
+
+        const { code, out, err } = await runNodeJson(spec.a[0], spec.a.slice(1), {
+          cwd: spec.cwd,
+          env: mergeEnv(process.env, args.keys),
+        });
+        if (code !== 0) {
+          return fail(res, 500, enhanceShortsError(err || out || 'shorts render failed'));
+        }
+
+        let result;
+        try { result = parseToolJson(out); }
+        catch (e) { return fail(res, 500, `could not parse shorts output: ${e.message}`); }
+
+        return json(res, 200, result);
+      });
+      return;
+    }
+
+    return fail(res, 405, 'GET or POST only');
   }
 
   /* the scaffold picker: every template a new book may be copied from */

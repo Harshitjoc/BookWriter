@@ -148,7 +148,7 @@ export async function planFromSource({
     source,
   ].join('\n');
 
-  const text = await complete(r, { system: PLAN_SYSTEM, user, signal, fetchImpl });
+  const text = await complete(r, { system: PLAN_SYSTEM, user, signal, fetchImpl, jsonMode: true });
   const raw = extractJson(text);
   if (!raw) throw new Error('the model did not return JSON');
   let plan;

@@ -57,6 +57,7 @@ export function mergeEnv(baseEnv, keys) {
 
 const LS = 'byokKeys';
 const SS = 'byokSessionKeys';
+const GP = 'byokGlobalPrefs'; // { provider: 'omniroute', model: 'claude-3-5-sonnet' }
 
 const hasStorage = () => {
   try {
@@ -105,6 +106,43 @@ export function clearKeys() {
   try {
     window.localStorage.removeItem(LS);
     window.sessionStorage.removeItem(SS);
+  } catch { /* nothing to do */ }
+}
+
+/* The default provider + model the user picked once, applied to every panel.
+   Follows the same remember/session split as the keys themselves. */
+export function loadGlobalPrefs() {
+  if (!hasStorage()) return null;
+  try {
+    const raw = window.sessionStorage.getItem(GP) || window.localStorage.getItem(GP);
+    if (!raw) return null;
+    const prefs = JSON.parse(raw);
+    return prefs && typeof prefs === 'object' && !Array.isArray(prefs) ? prefs : null;
+  } catch { return null; }
+}
+
+export function saveGlobalPrefs(prefs, remember) {
+  if (!hasStorage()) return;
+  try {
+    const clean = {
+      provider: String(prefs.provider || ''),
+      model: String(prefs.model || ''),
+    };
+    if (remember) {
+      window.localStorage.setItem(GP, JSON.stringify(clean));
+      window.sessionStorage.removeItem(GP);
+    } else {
+      window.sessionStorage.setItem(GP, JSON.stringify(clean));
+      window.localStorage.removeItem(GP);
+    }
+  } catch { /* a full or private store means prefs simply do not persist */ }
+}
+
+export function clearGlobalPrefs() {
+  if (!hasStorage()) return;
+  try {
+    window.localStorage.removeItem(GP);
+    window.sessionStorage.removeItem(GP);
   } catch { /* nothing to do */ }
 }
 

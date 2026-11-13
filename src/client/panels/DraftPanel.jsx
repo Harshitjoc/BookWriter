@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../lib/api.js';
-import { loadKeys } from '../../shared/byok.js';
+import { loadKeys, loadGlobalPrefs, saveGlobalPrefs } from '../../shared/byok.js';
 
 /* Draft one page with a language model, then make you read it.
  *
@@ -27,6 +27,8 @@ export default function DraftPanel({ book, onInsert }) {
   const [storedKeys, setStoredKeys] = useState(() => loadKeys());
   const abort = useRef(null);
   const modelTouched = useRef(false);
+  const [globalPrefs] = useState(() => loadGlobalPrefs());
+  const [setAsGlobal, setSetAsGlobal] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -34,11 +36,24 @@ export default function DraftPanel({ book, onInsert }) {
       .then(({ providers: list }) => {
         if (!live) return;
         setProviders(list);
+        const readyFor = (id) => {
+          const p = list.find((x) => x.id === id);
+          if (!p) return false;
+          if (!p.needsKey) return true;
+          return p.ready || !!storedKeys[p.needsKey];
+        };
         /* Default to the first LOCAL provider, because that is the one that is
            free, needs no key, and cannot surprise anyone with a bill. A paid
-           provider is never selected for you. */
+           provider is never selected for you. A global default saved in the
+           Keys tab wins on first open. */
         const first = list.find((p) => p.cost === 'local' && p.ready) || list.find((p) => p.ready);
-        if (first) { setProvider(first.id); setModel(first.model); }
+        if (globalPrefs?.provider && readyFor(globalPrefs.provider)) {
+          setProvider(globalPrefs.provider);
+          setModel(globalPrefs.model || '');
+        } else if (first) {
+          setProvider(first.id);
+          setModel(first.model);
+        }
       })
       .catch((e) => { if (live) setError(e.message); });
     return () => { live = false; };
@@ -85,6 +100,9 @@ export default function DraftPanel({ book, onInsert }) {
     setValidation(null);
     setMeta(null);
     setStoredKeys(loadKeys());
+    if (setAsGlobal && provider && model) {
+      saveGlobalPrefs({ provider, model }, true);
+    }
     try {
       const out = await api.draft(
         book,
@@ -143,6 +161,17 @@ export default function DraftPanel({ book, onInsert }) {
             autoComplete="off"
           />
         </label>
+        {provider && model ? (
+          <label className="global-default">
+            <input
+              type="checkbox"
+              checked={setAsGlobal}
+              onChange={(e) => setSetAsGlobal(e.target.checked)}
+              disabled={busy}
+            />
+            <span>Set as global default for all panels</span>
+          </label>
+        ) : null}
 
         <label className="grow">
           <span>one concept for this page</span>

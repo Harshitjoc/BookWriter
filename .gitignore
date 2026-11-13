@@ -33,6 +33,11 @@ books/**/video/
 # books/<slug>/shorts/. Regenerable from the plan; none of it is source.
 books/**/shorts/
 
+# plan-storyboard.mjs writes the film plan into books/<slug>/storyboard.json.
+# Like shorts-plan.json and video/, it is regenerable from the book's source
+# and the storyboard panel; it is output, not source.
+books/**/storyboard.json
+
 # A production build of the cockpit (if you ever run `vite build`). The cockpit
 # normally runs from source through Vite in middleware mode and writes no output.
 dist/

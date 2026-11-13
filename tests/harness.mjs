@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PROVIDERS } from '../src/engine/tools/llm.mjs';
 
 export const __dir = path.dirname(fileURLToPath(import.meta.url));
 export const UI_ROOT = path.resolve(__dir, '..');   // the repo root, which Vite serves
@@ -22,6 +23,20 @@ export const SCRATCH = 'uitest';
 
 let passed = 0;
 const failures = [];
+
+/* A test server must not inherit a developer's provider keys or .env file:
+   otherwise "a missing key is rejected" passes on CI and fails on a laptop.
+   The keys still travel in request bodies, which is the only thing under test. */
+const PROVIDER_KEYS = new Set(
+  Object.values(PROVIDERS).map((p) => p.key).filter(Boolean),
+);
+function hermeticEnv(extra = {}) {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (!PROVIDER_KEYS.has(k)) env[k] = v;
+  }
+  return { ...env, PROOFPRESS_NO_DOTENV: '1', ...extra };
+}
 
 export function ok(name, cond, detail = '') {
   if (cond) {
@@ -64,7 +79,7 @@ export async function withServer(fn, extraEnv = {}) {
   const port = await freePort();
   const child = spawn(process.execPath, [path.join(ROOT, 'src', 'server', 'index.mjs')], {
     cwd: ROOT,
-    env: { ...process.env, UI_PORT: String(port), UI_HOST: '127.0.0.1', ...extraEnv },
+    env: hermeticEnv({ UI_PORT: String(port), UI_HOST: '127.0.0.1', ...extraEnv }),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stderr = '';
@@ -118,18 +133,28 @@ export async function withScratch(fn) {
   }
 }
 
+/* Generated artifacts are not part of a book's source. A developer who ran a
+   build or a storyboard render leaves them in books/starter, and copying them
+   into a scratch book makes the format tests see yesterday's output. */
+function stripGenerated(dir) {
+  for (const f of ['book.html', 'book.pdf', 'book-free.html', 'book-free.pdf', 'storyboard.json']) {
+    fs.rmSync(path.join(dir, f), { force: true });
+  }
+  for (const d of ['video', 'shorts']) {
+    fs.rmSync(path.join(dir, d), { recursive: true, force: true });
+  }
+  for (const f of fs.readdirSync(dir)) {
+    if (/^page\d+\.png$/.test(f)) fs.rmSync(path.join(dir, f), { force: true });
+  }
+}
+
 /** Copy books/starter -> books/uitest and give it a slug-matching interior. */
 export function makeScratch() {
   const from = path.join(ROOT, 'books', 'starter');
   const to = path.join(ROOT, 'books', SCRATCH);
   fs.rmSync(to, { recursive: true, force: true });
   fs.cpSync(from, to, { recursive: true });
-  for (const f of ['book.html', 'book.pdf', 'book-free.html', 'book-free.pdf']) {
-    fs.rmSync(path.join(to, f), { force: true });
-  }
-  for (const f of fs.readdirSync(to)) {
-    if (/^page\d+\.png$/.test(f)) fs.rmSync(path.join(to, f), { force: true });
-  }
+  stripGenerated(to);
   const stale = path.join(to, 'starter.html');
   if (fs.existsSync(stale)) fs.renameSync(stale, path.join(to, `${SCRATCH}.html`));
   return to;
@@ -238,9 +263,7 @@ export function scratchBook(slug, patch = {}) {
   const to = path.join(ROOT, 'books', slug);
   fs.rmSync(to, { recursive: true, force: true });
   fs.cpSync(path.join(ROOT, 'books', 'starter'), to, { recursive: true });
-  for (const f of ['book.html', 'book.pdf', 'book-free.html', 'book-free.pdf']) {
-    fs.rmSync(path.join(to, f), { force: true });
-  }
+  stripGenerated(to);
   /* The interior is named after the slug, so rename it to match. */
   const stale = path.join(to, 'starter.html');
   if (fs.existsSync(stale)) fs.renameSync(stale, path.join(to, `${slug}.html`));

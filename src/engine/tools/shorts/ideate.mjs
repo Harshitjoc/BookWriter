@@ -134,7 +134,7 @@ function hookTextFor(format, page, context) {
   return sentenceCase(page.sub || title);
 }
 
-function hookNarrationFor(format, page, context) {
+function hookNarrationFor(format, page) {
   const first = page.firstSentence;
   if (format.format === 'rapid-list') return `3 things about ${page.title}. ${first}`;
   if (format.format === 'cinematic-lesson') return `${page.title}. ${first}`;
@@ -156,7 +156,7 @@ function buildScenes({ context, page, format }) {
   const timing = timingFor(format);
   const title = page.title || context.title;
   const hookText = hookTextFor(format, page, context);
-  const hookNarration = hookNarrationFor(format, page, context);
+  const hookNarration = hookNarrationFor(format, page);
   const contextText = title;
   const contextNarration = pickLine(page.secondSentence, page.diagram, page.firstSentence, title);
   const turnText = pickLine(page.diagram, page.thirdSentence, page.secondSentence, page.firstSentence);

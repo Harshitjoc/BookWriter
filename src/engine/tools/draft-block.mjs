@@ -567,8 +567,8 @@ const USAGE = `Usage: node src/engine/tools/draft-block.mjs books/<slug> --topic
   --topic "..."      the one concept this page is about   (required)
   --part "..."       which part it belongs to            (default: the book's first part)
   --archetype "..."  standard | procedure | recipe | exercise | reference
-  --provider <id>    ollama | lmstudio | gemini | openrouter | groq | github |
-                     mistral | openai | anthropic | xai        (run llm.mjs --list)
+  --provider <id>    ollama | lmstudio | omniroute | gemini | openrouter | groq |
+                     github | mistral | openai | anthropic | xai        (run llm.mjs --list)
   --model <id>       override the provider's default model
   --allow-paid       required before any paid provider is called
   --seed <n>         fix the seed (and record it) so the page repeats

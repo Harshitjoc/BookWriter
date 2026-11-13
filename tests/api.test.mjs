@@ -5,6 +5,9 @@
    ========================================================================== */
 import fs from 'node:fs';
 import path from 'node:path';
+/* No dotenv here on purpose: the harness boots the server hermetically
+   (PROOFPRESS_NO_DOTENV + provider keys stripped), so the suite must not
+   depend on a developer's .env to behave the same way the server does. */
 import { group, ok, report, withServer, runTool, withScratch, cleanStale, readSSE, fakeModel, ROOT } from './harness.mjs';
 
 /* A crashed run must not leak a scratch book into the next run's listing. */
@@ -180,7 +183,9 @@ await withServer(async (base) => {
       prov.providers.every((p) => p.ready === !p.reason),
       prov.providers.filter((p) => p.ready !== !p.reason).map((p) => p.id).join(','));
     ok('a provider with no key is not ready',
-      prov.providers.filter((p) => p.needsKey && !/allow-paid/.test(p.reason || ''))
+      prov.providers
+        .filter((p) => p.needsKey && !/allow-paid/.test(p.reason || ''))
+        .filter((p) => !process.env[p.needsKey])
         .every((p) => !p.ready));
     ok('no API key is echoed back to the browser',
       !JSON.stringify(prov).match(/sk-[A-Za-z0-9]{8}/));

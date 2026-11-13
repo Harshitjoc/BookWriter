@@ -105,6 +105,27 @@ function renderClip({ image, out, durMs, fps, size, motion, isFirst, isLast, loo
   ]);
 }
 
+function renderGenClip({ genClip, out, durMs, fps, size, isFirst, isLast, loopable }) {
+  const { width: w, height: h } = size;
+  const frames = Math.max(1, Math.round((durMs / 1000) * fps));
+  const filters = [`scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps}`];
+  if (isFirst) filters.push('fade=t=in:st=0:d=0.22');
+  if (isLast && !loopable) {
+    const start = Math.max(0, (durMs / 1000) - 0.3);
+    filters.push(`fade=t=out:st=${start.toFixed(3)}:d=0.25`);
+  }
+  filters.push('format=yuv420p');
+  ff([
+    /* A generated take is often shorter than its scene; loop it so the cut
+       never ends early and the concat timeline stays in sync. */
+    '-y', '-stream_loop', '-1', '-i', genClip,
+    '-vf', filters.join(','),
+    '-frames:v', String(frames), '-r', String(fps),
+    '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
+    out,
+  ]);
+}
+
 function makeSceneAudio({ index, durMs, voiceFile, sfxFile, workDir }) {
   const tag = pad2(index + 1);
   const dur = (durMs / 1000).toFixed(3);
@@ -128,7 +149,8 @@ function makeSceneAudio({ index, durMs, voiceFile, sfxFile, workDir }) {
 }
 
 export async function renderShorts({
-  plan, size, workDir, outFile, silent = false, sfx = true, voice = 'auto', log = () => {},
+  plan, size, workDir, outFile, silent = false, sfx = true, voice = 'auto',
+  genClips = null, log = () => {},
 }) {
   fs.rmSync(workDir, { recursive: true, force: true });
   fs.mkdirSync(workDir, { recursive: true });
@@ -184,11 +206,20 @@ export async function renderShorts({
   for (let i = 0; i < scenes.length; i++) {
     const scene = scenes[i];
     const clip = path.join(clipsDir, `clip-${pad2(i + 1)}.mp4`);
-    renderClip({
-      image: frameFiles[i], out: clip, durMs: durations[i], fps: plan.fps || 30,
-      size, motion: scene.motion, isFirst: i === 0, isLast: i === scenes.length - 1,
-      loopable: plan.loopable !== false,
-    });
+    const genClip = genClips && genClips[i];
+    if (genClip) {
+      renderGenClip({
+        genClip, out: clip, durMs: durations[i], fps: plan.fps || 30, size,
+        isFirst: i === 0, isLast: i === scenes.length - 1,
+        loopable: plan.loopable !== false,
+      });
+    } else {
+      renderClip({
+        image: frameFiles[i], out: clip, durMs: durations[i], fps: plan.fps || 30,
+        size, motion: scene.motion, isFirst: i === 0, isLast: i === scenes.length - 1,
+        loopable: plan.loopable !== false,
+      });
+    }
     clipFiles.push(clip);
 
     const sfxName = sfx ? pickSfxForScene(scene) : null;

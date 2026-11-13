@@ -14,7 +14,7 @@ export function buildShortsHtml({ plan, size }) {
       ? `<div class="caption"><span>${esc(s.caption)}</span></div>`
       : '';
 
-    let content = '';
+    let content;
     if (kind === 'hook') {
       content = `<div class="scene hook ${animClass} ${emphasis}"><div class="hook-bg"></div><div class="hook-kicker">watch this</div><h1 class="hook-text">${esc(text)}</h1></div>`;
     } else if (kind === 'payoff') {

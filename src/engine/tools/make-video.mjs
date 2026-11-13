@@ -23,8 +23,12 @@
      --sfx             a soft transition sound under the voice (off by default)
      --voice <name>    a Windows SAPI voice, or "auto" (the default)
      --width <px>      render at a smaller width (tests, quick looks)
-     --fps <n>         override the storyboard's frame rate
-     --json            print one JSON summary instead of progress lines
+      --fps <n>         override the storyboard's frame rate
+      --gen-video       generate AI video clips per scene via belt (Seedance/Veo via inference.sh)
+      --renderer <id>   ffmpeg | remotion | hyperframes (default ffmpeg)
+      --max-gen-seconds <n>  cost guard: skip generation over n seconds total
+      --gen-model <id>  generative model (default bytedance/seedance-2-0)
+      --json            print one JSON summary instead of progress lines
 
    The voice is the measurement, not the estimate: each scene lasts as long as
    its real audio plus the storyboard's hold, never shorter than MIN_SCENE_MS.
@@ -46,6 +50,8 @@ import {
   ASPECTS, DEFAULT_ASPECT, DEFAULT_HOLD_MS,
   MIN_SCENE_MS, normalizeStoryboard, validateStoryboard, estimateSceneMs,
 } from '../../shared/storyboard.js';
+import { generateClips, DEFAULT_GEN_MODEL, GEN_MODELS } from './shorts/skills.mjs';
+import { renderWithRemotion, renderWithHyperframes } from './lib/external-renderers.mjs';
 
 const TOOLS = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = path.resolve(TOOLS, '..');
@@ -315,6 +321,7 @@ function runFfmpeg(args, { ffmpeg = 'ffmpeg' } = {}) {
 
 function encodeScene({
   frame, out, size, fps, timing, transition, paper, audio, sfx, fadeOut, ffmpeg,
+  genClip,
 }) {
   const w = size.width;
   const h = size.height;
@@ -322,6 +329,39 @@ function encodeScene({
   const args = ['-y', '-hide_banner', '-loglevel', 'error'];
   let index = 0;
   const addInput = (a) => { args.push(...a); return index++; };
+
+  if (genClip) {
+    /* Loop the generated take so a clip shorter than the scene still covers
+       it, then trim to the measured scene length. The narration is input 1;
+       without it the clip would silently lose its voice. */
+    args.push('-stream_loop', '-1', '-i', genClip);
+    if (audio) args.push('-i', audio);
+
+    const post = [];
+    if (transition === 'fade' && timing.leadMs > 0) {
+      post.push(`fade=t=in:st=0:d=${sec(timing.leadMs)}:color=0x${hex}`);
+    }
+    if (fadeOut > 0 && timing.sceneMs > fadeOut + 80) {
+      post.push(`fade=t=out:st=${sec(timing.sceneMs - fadeOut)}:d=${sec(fadeOut)}:color=0x${hex}`);
+    }
+    const graph = [
+      `[0:v]scale=${w}:${h}:force_original_aspect_ratio=decrease,` +
+      `pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps}` +
+      (post.length ? `,${post.join(',')}` : '') + '[vout]',
+    ];
+    if (audio) {
+      graph.push(`[1:a]aresample=${SAMPLE_RATE},aformat=channel_layouts=mono,` +
+        `adelay=${timing.leadMs}:all=1,apad,atrim=0:${sec(timing.sceneMs)},asetpts=N/SR/TB[aout]`);
+    }
+    args.push('-filter_complex', graph.join(';'), '-map', '[vout]');
+    if (audio) args.push('-map', '[aout]');
+    args.push('-t', sec(timing.sceneMs), '-r', String(fps),
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p');
+    if (audio) args.push('-c:a', 'aac', '-b:a', '128k', '-ar', String(SAMPLE_RATE), '-ac', '1');
+    else args.push('-an');
+    args.push('-movflags', '+faststart', out);
+    return runFfmpeg(args, { ffmpeg });
+  }
 
   const still = addInput(['-loop', '1', '-framerate', String(fps), '-t', sec(timing.sceneMs), '-i', frame]);
   const base = transition === 'draw'
@@ -476,7 +516,9 @@ async function lookAndPages(browser, built, pages, framesDir) {
 export async function makeVideo({
   bookDir = null, storyboardPath = null, out = null, voice = null,
   silent = false, captions = true, sfx = false, width = null, fps = null,
-  ffmpeg = 'ffmpeg', log = () => {},
+  ffmpeg = 'ffmpeg', genVideo = false, renderer = 'ffmpeg',
+  maxGenSeconds = null, genModel = DEFAULT_GEN_MODEL,
+  log = () => {},
 } = {}) {
   const boardPath = storyboardPath || (bookDir ? path.join(bookDir, 'storyboard.json') : null);
   if (!boardPath || !fs.existsSync(boardPath)) {
@@ -520,17 +562,38 @@ export async function makeVideo({
   }
 
   const size = videoSize(storyboard.aspect, width);
+
+  const started = Date.now();
   const workDir = path.join(baseDir, 'video');
+  const slug = bookDir ? path.basename(bookDir) : path.basename(path.dirname(boardPath));
+  const outFile = path.resolve(out || path.join(workDir, `${slug}.mp4`));
+  fs.mkdirSync(path.dirname(outFile), { recursive: true });
+
+  if (renderer === 'remotion' || renderer === 'hyperframes') {
+    const scenes = storyboard.scenes.map((s) => ({
+      text: s.narration || s.caption || s.visual?.text || '',
+      dur: estimateSceneMs(s),
+    }));
+    const render = renderer === 'remotion' ? renderWithRemotion : renderWithHyperframes;
+    const result = await render({
+      scenes,
+      size,
+      fps: storyboard.fps,
+      title: storyboard.title,
+      workDir,
+      outFile,
+      log,
+    });
+    result.elapsedSec = Math.round((Date.now() - started) / 100) / 10;
+    return result;
+  }
+
   const framesDir = path.join(workDir, 'frames');
   const clipsDir = path.join(workDir, 'clips');
   const audioDir = path.join(workDir, 'audio');
   for (const d of [framesDir, clipsDir, audioDir]) fs.rmSync(d, { recursive: true, force: true });
   for (const d of [framesDir, clipsDir, audioDir]) fs.mkdirSync(d, { recursive: true });
   const filmHtml = path.join(workDir, 'film.html');
-
-  const slug = bookDir ? path.basename(bookDir) : path.basename(path.dirname(boardPath));
-  const outFile = path.resolve(out || path.join(workDir, `${slug}.mp4`));
-  fs.mkdirSync(path.dirname(outFile), { recursive: true });
 
   log(`${storyboard.scenes.length} scenes, ${storyboard.aspect} ${size.width}x${size.height} @ ${storyboard.fps}fps`);
 
@@ -592,6 +655,17 @@ export async function makeVideo({
     writeWhooshWav(sfxFile);
   }
 
+  let genClips = null;
+  if (genVideo) {
+    log('[video] generating AI video clips via belt...');
+    genClips = await generateClips(storyboard, {
+      model: genModel,
+      maxGenSeconds,
+      workDir,
+      log: (m) => log(`[video] ${m}`),
+    });
+  }
+
   const clips = [];
   for (let i = 0; i < storyboard.scenes.length; i++) {
     const s = storyboard.scenes[i];
@@ -609,6 +683,7 @@ export async function makeVideo({
       sfx: s.transition !== 'cut' ? sfxFile : null,
       fadeOut: i === storyboard.scenes.length - 1 ? FADE_OUT_MS : 0,
       ffmpeg,
+      genClip: genClips?.[i],
     });
     clips.push(clip);
     log(`scene ${i + 1}: ${(timings[i].sceneMs / 1000).toFixed(2)}s`);
@@ -671,6 +746,10 @@ function usage() {
   --voice <name>    a Windows SAPI voice, or "auto"
   --width <px>      render at a smaller width
   --fps <n>         override the storyboard's frame rate
+  --gen-video       generate AI video clips per scene via belt (Seedance/Veo/P-Video/HappyHorse)
+  --renderer <id>   ffmpeg | remotion | hyperframes (default ffmpeg)
+  --max-gen-seconds <n>  cost guard: skip generation over n seconds total
+  --gen-model <id>  generative model (default ${DEFAULT_GEN_MODEL})
   --json            print one JSON summary
   --help            this text`);
 }
@@ -690,6 +769,10 @@ function parseArgs(argv) {
     else if (a === '--voice') opts.voice = argv[++i];
     else if (a === '--width') opts.width = Number(argv[++i]);
     else if (a === '--fps') opts.fps = Number(argv[++i]);
+    else if (a === '--gen-video') opts.genVideo = true;
+    else if (a === '--renderer') opts.renderer = argv[++i];
+    else if (a === '--max-gen-seconds') opts.maxGenSeconds = Number(argv[++i]);
+    else if (a === '--gen-model') opts.genModel = argv[++i];
     else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
     else pos.push(a);
   }
@@ -703,6 +786,26 @@ async function main() {
   const { opts, pos } = parsed;
   if (opts.help) { usage(); return; }
   if (!pos.length) { usage(); process.exit(1); }
+
+  if (opts.renderer && !['ffmpeg', 'remotion', 'hyperframes'].includes(opts.renderer)) {
+    console.error(`--renderer must be ffmpeg | remotion | hyperframes (got "${opts.renderer}")`);
+    process.exit(1);
+  }
+  if (opts.genVideo) {
+    opts.genModel = opts.genModel || DEFAULT_GEN_MODEL;
+    if (!GEN_MODELS.has(opts.genModel)) {
+      console.error(`--gen-model must be one of ${[...GEN_MODELS].join(', ')}`);
+      process.exit(1);
+    }
+    if (opts.maxGenSeconds != null && (!Number.isFinite(opts.maxGenSeconds) || opts.maxGenSeconds <= 0)) {
+      console.error('--max-gen-seconds must be a positive number of seconds');
+      process.exit(1);
+    }
+    if (opts.renderer && opts.renderer !== 'ffmpeg') {
+      console.error('--gen-video requires --renderer ffmpeg (generative clips compose into the FFmpeg timeline)');
+      process.exit(1);
+    }
+  }
 
   const input = pos[0];
   try {
@@ -732,6 +835,10 @@ async function main() {
       sfx: opts.sfx,
       width: opts.width,
       fps: opts.fps,
+      genVideo: opts.genVideo,
+      renderer: opts.renderer,
+      maxGenSeconds: opts.maxGenSeconds,
+      genModel: opts.genModel,
       log: opts.json ? () => {} : (line) => console.log(line),
     });
     if (opts.json) console.log(JSON.stringify(result, null, 2));

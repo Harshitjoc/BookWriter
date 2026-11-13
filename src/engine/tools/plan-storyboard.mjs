@@ -114,7 +114,7 @@ export async function planStoryboard({
       : 'There is no source material. Plan only what the topic itself supports, and make the open fact explicit instead of guessing it.',
   ].join('\n');
 
-  const text = await complete(r, { system: STORYBOARD_SYSTEM, user, signal, fetchImpl });
+  const text = await complete(r, { system: STORYBOARD_SYSTEM, user, signal, fetchImpl, jsonMode: true });
   const raw = extractJson(text);
   if (!raw) throw new Error('the model did not return a storyboard as JSON');
 

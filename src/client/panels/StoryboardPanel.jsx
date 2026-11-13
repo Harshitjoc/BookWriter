@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../lib/api.js';
-import { loadKeys } from '../../shared/byok.js';
+import { loadKeys, loadGlobalPrefs, saveGlobalPrefs } from '../../shared/byok.js';
 import { ASPECT_IDS, estimateDurationMs } from '../../shared/storyboard.js';
-
 /* Plan a short video before a single frame is drawn.
  *
  * The panel has exactly two write paths, and both are deliberate: "plan" asks
@@ -30,6 +29,7 @@ export default function StoryboardPanel({ book }) {
   const [providers, setProviders] = useState([]);
   const [provider, setProvider] = useState('');
   const [model, setModel] = useState('');
+  const [models, setModels] = useState([]);
   const [allowPaid, setAllowPaid] = useState(false);
 
   const [topic, setTopic] = useState('');
@@ -48,6 +48,8 @@ export default function StoryboardPanel({ book }) {
 
   const abort = useRef(null);
   const modelTouched = useRef(false);
+  const [globalPrefs] = useState(() => loadGlobalPrefs());
+  const [setAsGlobal, setSetAsGlobal] = useState(false);
 
   /* Providers, and the plan this book already has. Both are reads; a failure
      to load a saved plan is not a failure to use the panel. */
@@ -58,8 +60,25 @@ export default function StoryboardPanel({ book }) {
       .then(({ providers: list }) => {
         if (!live) return;
         setProviders(list);
+        const readyFor = (id) => {
+          const p = list.find((x) => x.id === id);
+          if (!p) return false;
+          if (!p.needsKey) return true;
+          return p.ready || !!storedKeys[p.needsKey];
+        };
         const first = list.find((p) => p.cost === 'local' && p.ready) || list.find((p) => p.ready);
-        if (first) { setProvider(first.id); setModel(first.model); }
+        /* A global default saved in the Keys tab wins on first open, so a model
+           picked once applies everywhere. Otherwise fall back to the first local
+           or ready provider; a paid provider is never chosen for you. */
+        const providerId = globalPrefs?.provider && readyFor(globalPrefs.provider) ? globalPrefs.provider : (first?.id || '');
+        const modelId = globalPrefs?.provider === providerId ? (globalPrefs.model || '') : (first?.model || '');
+        setProvider(providerId);
+        setModel(modelId);
+        if (providerId) {
+          api.getModels(providerId)
+            .then((m) => { if (live) setModels(m.models || []); })
+            .catch(() => { if (live) setModels([]); });
+        }
       })
       .catch((e) => { if (live) setError(e.message); });
 
@@ -81,11 +100,19 @@ export default function StoryboardPanel({ book }) {
      streaming into state that no longer exists. */
   useEffect(() => () => { abort.current?.abort(); }, []);
 
-  const pick = (id) => {
+  const pick = async (id) => {
     setProvider(id);
+    setModel('');
+    setModels([]);
     const p = providers.find((x) => x.id === id);
     if (p && !modelTouched.current) setModel(p.model);
     setError('');
+    try {
+      const list = await api.getModels(id);
+      setModels(list.models || []);
+    } catch {
+      setModels([]);
+    }
   };
 
   const chosen = providers.find((p) => p.id === provider);
@@ -114,6 +141,9 @@ export default function StoryboardPanel({ book }) {
     setValidation(null);
     setMeta(null);
     setStoredKeys(loadKeys());
+    if (setAsGlobal && provider && model) {
+      saveGlobalPrefs({ provider, model }, true);
+    }
     try {
       const out = await api.storyboardPlan(
         {
@@ -184,15 +214,39 @@ export default function StoryboardPanel({ book }) {
 
         <label>
           <span>model</span>
-          <input
-            value={model}
-            onChange={(e) => { modelTouched.current = true; setModel(e.target.value); }}
-            placeholder="the provider's default"
-            disabled={busy}
-            spellCheck={false}
-            autoComplete="off"
-          />
+          {models.length ? (
+            <select
+              value={model}
+              onChange={(e) => { modelTouched.current = true; setModel(e.target.value); }}
+              disabled={busy}
+            >
+              <option value="">the provider's default</option>
+              {models.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+          ) : (
+            <input
+              value={model}
+              onChange={(e) => { modelTouched.current = true; setModel(e.target.value); }}
+              placeholder="the provider's default"
+              disabled={busy}
+              spellCheck={false}
+              autoComplete="off"
+            />
+          )}
         </label>
+        {provider && model ? (
+          <label className="global-default">
+            <input
+              type="checkbox"
+              checked={setAsGlobal}
+              onChange={(e) => setSetAsGlobal(e.target.checked)}
+              disabled={busy}
+            />
+            <span>Set as global default for all panels</span>
+          </label>
+        ) : null}
 
         <label className="grow">
           <span>what is the video about?</span>

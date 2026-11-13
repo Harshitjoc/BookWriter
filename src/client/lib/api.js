@@ -118,6 +118,13 @@ export const deleteBook = (slug, confirm) =>
 /* Which providers exist, and which of them would cost money. */
 export const getProviders = () => json('/api/providers');
 
+export const getModels = (provider, keys) =>
+  json(`/api/models?provider=${encodeURIComponent(provider)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ keys: keys != null ? keys : loadKeys() }),
+  });
+
 export const getFontPacks = () => json('/api/font-packs');
 
 /* Phase 7: the diagram studio's shapes and a compiled example. */

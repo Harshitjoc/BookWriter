@@ -39,6 +39,20 @@ export default function ShortsPanel({ book }) {
     }
   };
 
+  const loadTrends = async () => {
+    if (!book) return;
+    setError('');
+    try {
+      const res = await api.getShorts(book, { offline: false, refresh: true, max: 8 });
+      setIdeas(res.ideas || []);
+      setTrend(res.trend || null);
+      setBookContext(res.bookContext || null);
+      if ((res.ideas || []).length) setPick(1);
+    } catch (e) {
+      setError(e.message);
+    }
+  };
+
   useEffect(() => {
     let live = true;
     (async () => {
@@ -72,6 +86,7 @@ export default function ShortsPanel({ book }) {
         noSfx: !sfx,
         noLoop: !loop,
         offline,
+        refreshTrends: !offline,
         maxIdeas: 8,
       });
       setOut({ ...res, at: Date.now() });
@@ -156,6 +171,7 @@ export default function ShortsPanel({ book }) {
 
       <div className="draft-actions">
         <button className="mini" onClick={load} disabled={busy}>refresh ideas</button>
+        <button className="mini" onClick={loadTrends} disabled={busy}>refresh trends</button>
         <button className="mini primary" onClick={render} disabled={busy || !book}>{busy ? 'rendering...' : 'render short'}</button>
       </div>
 

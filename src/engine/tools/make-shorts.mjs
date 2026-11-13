@@ -19,6 +19,8 @@ import {
 } from '../../shared/shorts-schema.js';
 import { ideateShorts } from './shorts/ideate.mjs';
 import { renderShorts } from './shorts/compose.mjs';
+import { generateClips, DEFAULT_GEN_MODEL, GEN_MODELS } from './shorts/skills.mjs';
+import { renderWithRemotion, renderWithHyperframes } from './lib/external-renderers.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -59,6 +61,10 @@ if (!slug || !fs.existsSync(path.join(ROOT, 'books', slug)) || has('--help') || 
   --refresh-trends    force a fresh YouTube transcript read
   --out <file>        output mp4
   --json              machine-readable summary
+  --gen-video         generate AI video clips per scene via belt (Seedance/Veo via inference.sh)
+  --renderer <id>     ffmpeg | remotion | hyperframes (default ffmpeg)
+  --max-gen-seconds <n>  cost guard: skip generation over n seconds total
+  --gen-model <id>    generative model (default ${DEFAULT_GEN_MODEL})
 `);
   process.exit(slug ? 0 : 2);
 }
@@ -74,6 +80,27 @@ if (!Number.isFinite(fps) || fps < 12 || fps > 60) {
   process.exit(2);
 }
 const requestedWidth = Number(value('--width', 0)) || 0;
+const genVideo = has('--gen-video');
+const renderer = value('--renderer', 'ffmpeg');
+if (!['ffmpeg', 'remotion', 'hyperframes'].includes(renderer)) {
+  console.error(`--renderer must be ffmpeg | remotion | hyperframes (got "${renderer}")`);
+  process.exit(2);
+}
+const maxGenRaw = value('--max-gen-seconds', null);
+const maxGenSeconds = maxGenRaw == null ? null : Number(maxGenRaw);
+if (maxGenRaw != null && (!Number.isFinite(maxGenSeconds) || maxGenSeconds <= 0)) {
+  console.error('--max-gen-seconds must be a positive number of seconds');
+  process.exit(2);
+}
+const genModel = value('--gen-model', DEFAULT_GEN_MODEL);
+if (genVideo && !GEN_MODELS.has(genModel)) {
+  console.error(`--gen-model must be one of ${[...GEN_MODELS].join(', ')}`);
+  process.exit(2);
+}
+if (genVideo && renderer !== 'ffmpeg') {
+  console.error('--gen-video requires --renderer ffmpeg (generative clips compose into the FFmpeg timeline)');
+  process.exit(2);
+}
 const base = SHORTS_ASPECTS[aspect];
 const even = (n) => Math.max(2, Math.round(n / 2) * 2);
 const width = requestedWidth > 0 ? even(requestedWidth) : base.width;
@@ -160,21 +187,54 @@ fs.mkdirSync(outDir, { recursive: true });
 const outFile = path.resolve(value('--out', path.join(outDir, `${slug}-short.mp4`)));
 fs.writeFileSync(path.join(outDir, 'shorts-plan.json'), `${JSON.stringify(plan, null, 2)}\n`, 'utf8');
 
+const workDir = path.join(outDir, 'work');
+const sceneText = (scene) => scene.text || scene.visual?.text || scene.caption || '';
+const renderScenes = (plan.scenes || []).map((scene) => ({
+  text: sceneText(scene),
+  caption: scene.caption,
+  dur: Number(scene.dur) || 2000,
+}));
 const started = Date.now();
-const result = await renderShorts({
-  plan,
-  size,
-  workDir: path.join(outDir, 'work'),
-  outFile,
-  silent: has('--silent'),
-  sfx: !has('--no-sfx'),
-  voice: value('--voice', 'auto'),
-  log: (m) => log(`[shorts] ${m}`),
-});
+let result;
+
+if (renderer === 'remotion') {
+  result = await renderWithRemotion({
+    scenes: renderScenes, size, fps: plan.fps, title: plan.title, workDir, outFile,
+    log: (m) => log(`[shorts] ${m}`),
+  });
+} else if (renderer === 'hyperframes') {
+  result = await renderWithHyperframes({
+    scenes: renderScenes, size, fps: plan.fps, title: plan.title, workDir, outFile,
+    log: (m) => log(`[shorts] ${m}`),
+  });
+} else {
+  let genClips = null;
+  if (genVideo) {
+    log('[shorts] generating AI video clips via belt...');
+    /* Generate beside the render work dir, not inside it: renderShorts clears
+       workDir on every run and would delete the clips before compositing. */
+    genClips = await generateClips(plan, {
+      model: genModel,
+      maxGenSeconds,
+      workDir: outDir,
+      log: (m) => log(`[shorts] ${m}`),
+    });
+  }
+  result = await renderShorts({
+    plan, size, workDir, outFile,
+    silent: has('--silent'),
+    sfx: !has('--no-sfx'),
+    voice: value('--voice', 'auto'),
+    genClips,
+    log: (m) => log(`[shorts] ${m}`),
+  });
+}
+result.elapsedSec = Math.round((Date.now() - started) / 100) / 10;
 
 const summary = {
   ok: true,
   book: slug,
+  name: path.basename(outFile),
   file: result.outFile,
   aspect: plan.aspect,
   size: result.size,

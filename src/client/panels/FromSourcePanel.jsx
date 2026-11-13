@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../lib/api.js';
-import { loadKeys } from '../../shared/byok.js';
+import { loadKeys, loadGlobalPrefs, saveGlobalPrefs } from '../../shared/byok.js';
 
 /* From a source to a book (or a paper) in one run.
  *
@@ -37,6 +37,8 @@ export default function FromSourcePanel({ onDone }) {
   const [error, setError] = useState('');
   const abort = useRef(null);
   const modelTouched = useRef(false);
+  const [globalPrefs] = useState(() => loadGlobalPrefs());
+  const [setAsGlobal, setSetAsGlobal] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -44,8 +46,20 @@ export default function FromSourcePanel({ onDone }) {
       .then(({ providers: list }) => {
         if (!live) return;
         setProviders(list);
+        const readyFor = (id) => {
+          const p = list.find((x) => x.id === id);
+          if (!p) return false;
+          if (!p.needsKey) return true;
+          return p.ready || !!loadKeys()[p.needsKey];
+        };
         const first = list.find((p) => p.cost === 'local' && p.ready) || list.find((p) => p.ready);
-        if (first) { setProvider(first.id); setModel(first.model); }
+        if (globalPrefs?.provider && readyFor(globalPrefs.provider)) {
+          setProvider(globalPrefs.provider);
+          setModel(globalPrefs.model || '');
+        } else if (first) {
+          setProvider(first.id);
+          setModel(first.model);
+        }
       })
       .catch((e) => { if (live) setError(e.message); });
     api.getFontPacks().then(({ packs }) => { if (live) setFontPacks(packs); }).catch(() => {});
@@ -80,6 +94,9 @@ export default function FromSourcePanel({ onDone }) {
     setPlan(null);
     setDone(null);
     setError('');
+    if (setAsGlobal && provider && model) {
+      saveGlobalPrefs({ provider, model }, true);
+    }
     try {
       /* The file is read inside the try. Reading it outside is how the panel
          once wedged itself: a rejected read set busy and never cleared it, and
@@ -260,6 +277,17 @@ export default function FromSourcePanel({ onDone }) {
           <span>model</span>
           <input value={model} onChange={(e) => { modelTouched.current = true; setModel(e.target.value); }} placeholder="default" disabled={busy} spellCheck={false} autoComplete="off" />
         </label>
+        {provider && model ? (
+          <label className="global-default">
+            <input
+              type="checkbox"
+              checked={setAsGlobal}
+              onChange={(e) => setSetAsGlobal(e.target.checked)}
+              disabled={busy}
+            />
+            <span>Set as global default for all panels</span>
+          </label>
+        ) : null}
         {mode !== 'paper' ? (
           <label>
             <span>theme</span>

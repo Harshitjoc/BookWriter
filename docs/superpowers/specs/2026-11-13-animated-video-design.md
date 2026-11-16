@@ -194,6 +194,19 @@ Open, for the owner (phase 6 only): whether the AI photo fallback fires
 automatically inside a render click when Openverse finds nothing, and where
 attribution lives (sidecar file vs on-screen credits).
 
+## Owner's answers (phase 6 + spike, settled)
+
+- **Cartoon style: approved as shown** (spike 2026-11-16). `cartoonSay`,
+  `cartoonAsk`, `cartoonShow` join `figures.mjs` and the planner's vocabulary.
+  Bubble marks are drawn as stroke paths, not `<text>`, so the punctuation
+  survives `withoutLabels` and nothing can invent a word.
+- **Photo fallback: automatic.** When the free-image search returns nothing
+  suitable, the AI generation fires inside the same render click. One click,
+  possibly minutes; the log says which path was taken.
+- **Attribution: on-screen credits.** Photo scenes' licence lines accumulate
+  into a credits element on the film's final frame, so a published video
+  carries its attributions. The `.license.json` sidecar stays as the record.
+
 ## What the builder must not decide
 
 - The planner may never name a visual outside the renderer's catalog, and

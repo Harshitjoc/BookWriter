@@ -44,7 +44,10 @@ export const VISUAL_KINDS = ['title', 'page', 'figure', 'diagram'];
    scene's measured length; walk/run/wave play the stick cast's limbs; tilt
    rocks the isometric scene. A title or a page never animates. */
 export const ANIMATE_KINDS = ['draw', 'build', 'walk', 'run', 'wave', 'tilt'];
-const ANIM_STICK_FIGURES = ['stickPose', 'stickPair', 'stickAction'];
+/* figures with limbs: the stick cast and the cartoon cast both tag
+   .m-arm/.m-leg/.m-body, so both can be played by the limb cycle */
+const ANIM_LIMB_FIGURES = ['stickPose', 'stickPair', 'stickAction',
+  'cartoonSay', 'cartoonAsk', 'cartoonShow'];
 const ANIM_ISO_FIGURES = ['isoStack', 'isoSlab', 'isoGrid', 'isoPit', 'isoRow'];
 
 export const DEFAULT_ASPECT = '16:9';
@@ -219,8 +222,8 @@ export function validateStoryboard(input, { bookPages = null } = {}) {
       } else if (!canAnimate) {
         errors.push(`${at} a ${v.kind} visual cannot animate; only a figure or a diagram can`);
       } else if (['walk', 'run', 'wave'].includes(v.animate)) {
-        if (v.kind !== 'figure' || !ANIM_STICK_FIGURES.includes(v.figure)) {
-          errors.push(`${at} ${v.animate} needs a stick figure (one of ${ANIM_STICK_FIGURES.join(', ')})`);
+        if (v.kind !== 'figure' || !ANIM_LIMB_FIGURES.includes(v.figure)) {
+          errors.push(`${at} ${v.animate} needs a figure with limbs (one of ${ANIM_LIMB_FIGURES.join(', ')})`);
         }
       } else if (v.animate === 'tilt') {
         if (v.kind !== 'figure' || !ANIM_ISO_FIGURES.includes(v.figure)) {

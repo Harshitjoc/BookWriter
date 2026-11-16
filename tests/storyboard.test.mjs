@@ -66,6 +66,12 @@ group('a storyboard is checked before a frame is drawn');
     validateStoryboard(board({ scenes: [scene({ visual: { kind: 'diagram', spec: { kind: 'row' } } })] })).ok);
   ok('a stick figure may walk',
     validateStoryboard(board({ scenes: [scene({ visual: { kind: 'figure', figure: 'stickPose', animate: 'walk' } })] })).ok);
+  ok('a cartoon may wave',
+    validateStoryboard(board({ scenes: [scene({ visual: { kind: 'figure', figure: 'cartoonSay', animate: 'wave' } })] })).ok);
+  ok('a cartoon may build',
+    validateStoryboard(board({ scenes: [scene({ visual: { kind: 'figure', figure: 'cartoonShow', animate: 'build' } })] })).ok);
+  ok('a cartoon cannot tilt',
+    !validateStoryboard(board({ scenes: [scene({ visual: { kind: 'figure', figure: 'cartoonSay', animate: 'tilt' } })] })).ok);
   ok('a stick pair may wave',
     validateStoryboard(board({ scenes: [scene({ visual: { kind: 'figure', figure: 'stickPair', animate: 'wave' } })] })).ok);
   ok('an isometric figure may tilt',

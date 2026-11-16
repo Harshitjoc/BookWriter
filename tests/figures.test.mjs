@@ -79,6 +79,28 @@ for (const pose of POSES_LIST) {
     svg.includes('class="m-arm"') && svg.includes('class="m-leg"') && svg.includes('class="m-body"'));
 }
 
+group('the cartoon cast compiles, moves, and invents no words');
+{
+  for (const kind of ['cartoonSay', 'cartoonAsk', 'cartoonShow']) {
+    const svg = compileFigure({ kind });
+    const check = checkDiagram(svg);
+    ok(`${kind} compiles clean`, check.errors.length === 0, check.errors.join('; '));
+    ok(`${kind} carries the motion classes`, /class="m-arm"/.test(svg) && /class="m-leg"/.test(svg) && /class="m-body"/.test(svg));
+  }
+  ok('the bubble mark is drawn, not written',
+    !/<text/.test(compileFigure({ kind: 'cartoonSay' })));
+  ok('the face is a real choice, not decoration',
+    compileFigure({ kind: 'cartoonAsk', face: 'wonder' }) !== compileFigure({ kind: 'cartoonAsk', face: 'smile' }));
+  ok('an unknown face is refused', (() => {
+    try { compileFigure({ kind: 'cartoonSay', face: 'sneaky' }); return false; }
+    catch (e) { return /face must be/.test(e.message); }
+  })());
+  ok('an unknown bubble mark is refused', (() => {
+    try { compileFigure({ kind: 'cartoonSay', mark: 'hello' }); return false; }
+    catch (e) { return /bubble mark/.test(e.message); }
+  })());
+}
+
 group('the CLI lists the kit, prints an example, and refuses a bad spec');
 {
   const list = cli('gen-figure.mjs', '--list');

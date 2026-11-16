@@ -53,7 +53,8 @@ const SHADE = {
 };
 
 export const FIGURE_KINDS = ['isoStack', 'isoSlab', 'isoGrid', 'isoPit', 'isoRow',
-  'stickPose', 'stickPair', 'stickAction'];
+  'stickPose', 'stickPair', 'stickAction',
+  'cartoonSay', 'cartoonAsk', 'cartoonShow'];
 
 const INK = '#1F2937';       // stick-figure ink; a body is ink, not a role colour
 const ARROW = '#94A3B8';
@@ -306,7 +307,100 @@ function stickAction(spec) {
   return { body: out.join('\n  '), h, key: spec.key, bare: true };
 }
 
-const BUILDERS = { isoStack, isoSlab, isoGrid, isoPit, isoRow, stickPose, stickPair, stickAction };
+const BUILDERS = { isoStack, isoSlab, isoGrid, isoPit, isoRow, stickPose, stickPair, stickAction,
+  cartoonSay, cartoonAsk, cartoonShow };
+
+/* ---- the cartoon cast ---------------------------------------------------
+   The stick cast's cousin with a body: a rounded head, an expression, one
+   gesture arm, and a bubble. It reuses the same limb classes (.m-arm /
+   .m-leg / .m-body), so the film's animation vocabulary plays cartoons with
+   no new css. The bubble's mark is drawn as strokes, never <text>: the
+   punctuation is part of the drawing, and no word can be invented. */
+
+const CARTOON = { stroke: 3, indigo: '#6366F1', indigoSoft: '#EEF2FE' };
+
+/** One cast member, drawn in absolute coordinates (the page lint reads
+ *  coordinates literally, so nothing here may lean on a transform group).
+ *  pose picks the gesture arm; face picks the expression. */
+function cast(x, y, { pose = 'wave', face = 'smile', scale = 1 } = {}) {
+  const X = (dx) => r(x + dx * scale);
+  const Y = (dy) => r(y + dy * scale);
+  const P = (dx, dy) => `${X(dx)} ${Y(dy)}`;
+  const eyes = face === 'wonder'
+    ? `<circle cx="${X(-7)}" cy="${Y(-26)}" r="2.4" fill="${INK}"/><circle cx="${X(7)}" cy="${Y(-26)}" r="2.4" fill="${INK}"/>
+       <path d="M ${P(-6, -18)} Q ${P(0, -22)} ${P(6, -18)}" stroke="${INK}" stroke-width="2" fill="none" stroke-linecap="round"/>`
+    : `<circle cx="${X(-7)}" cy="${Y(-26)}" r="2.4" fill="${INK}"/><circle cx="${X(7)}" cy="${Y(-26)}" r="2.4" fill="${INK}"/>
+       <path d="M ${P(-7, -16)} Q ${P(0, -9)} ${P(7, -16)}" stroke="${INK}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+  const armRest = `<path d="M ${P(-14, 2)} Q ${P(-26, 10)} ${P(-28, 20)}" stroke="${INK}" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+  const gestures = {
+    wave: `<g class="m-arm"><path d="M ${P(14, 2)} Q ${P(24, -8)} ${P(26, -22)}" stroke="${INK}" stroke-width="4" fill="none" stroke-linecap="round"/>
+             <circle cx="${X(26)}" cy="${Y(-26)}" r="5" fill="${INK}"/></g>`,
+    ask: `<g class="m-arm"><path d="M ${P(14, 2)} Q ${P(22, -14)} ${P(18, -30)}" stroke="${INK}" stroke-width="4" fill="none" stroke-linecap="round"/>
+            <circle cx="${X(18)}" cy="${Y(-34)}" r="5" fill="${INK}"/></g>`,
+    point: `<g class="m-arm"><path d="M ${P(14, 2)} Q ${P(30, 0)} ${P(40, -6)}" stroke="${INK}" stroke-width="4" fill="none" stroke-linecap="round"/>
+              <circle cx="${X(44)}" cy="${Y(-7)}" r="5" fill="${INK}"/></g>`,
+  };
+  return `<g class="m-body">
+      <circle cx="${X(0)}" cy="${Y(-38)}" r="${r(20 * scale)}" fill="#FFFFFF" stroke="${INK}" stroke-width="3"/>
+      ${eyes}
+      <rect x="${r(x - 16 * scale)}" y="${r(y - 14 * scale)}" width="${r(32 * scale)}" height="${r(40 * scale)}" rx="${r(12 * scale)}" fill="${CARTOON.indigoSoft}" stroke="${INK}" stroke-width="3"/>
+    </g>
+    ${armRest}
+    ${gestures[pose] || gestures.wave}
+    <g class="m-leg"><path d="M ${P(-8, 26)} L ${P(-9, 44)}" stroke="${INK}" stroke-width="4" fill="none" stroke-linecap="round"/>
+      <path d="M ${P(8, 26)} L ${P(9, 44)}" stroke="${INK}" stroke-width="4" fill="none" stroke-linecap="round"/></g>`;
+}
+
+/** A rounded bubble with an indigo mark drawn in strokes. The tail is white on
+ *  top of the bubble's lower edge, so the mouth reads as an opening. */
+function bubble(x, y, w, mark) {
+  const cx = x + w / 2;
+  const marks = {
+    '!': `<path d="M ${cx} ${y + 20} L ${cx} ${y + 40}" stroke="${CARTOON.indigo}" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <circle cx="${cx}" cy="${y + 48}" r="2.8" fill="${CARTOON.indigo}"/>`,
+    '?': `<path d="M ${cx - 9} ${y + 24} q 9 -10 16 -2 q 5 6 -4 12 q -6 4 -6 10" stroke="${CARTOON.indigo}" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <circle cx="${cx}" cy="${y + 50}" r="2.8" fill="${CARTOON.indigo}"/>`,
+    '→': `<path d="M ${cx - 16} ${y + 32} L ${cx + 12} ${y + 32}" stroke="${CARTOON.indigo}" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path d="M ${cx + 4} ${y + 25} L ${cx + 13} ${y + 32} L ${cx + 4} ${y + 39}" stroke="${CARTOON.indigo}" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
+  };
+  if (!marks[mark]) throw new Error(`figures.mjs: unknown bubble mark "${mark}". Known: ${Object.keys(marks).join(', ')}`);
+  return `<g class="f-step">
+    <rect x="${r(x)}" y="${r(y)}" width="${r(w)}" height="64" rx="18" fill="#FFFFFF" stroke="${CARTOON.indigo}" stroke-width="3"/>
+    <path d="M ${r(x + 24)} ${r(y + 63)} l 6 16 l 12 -16 z" fill="#FFFFFF" stroke="${CARTOON.indigo}" stroke-width="3" stroke-linejoin="round"/>
+    <rect x="${r(x + 25)}" y="${r(y + 62)}" width="16" height="8" fill="#FFFFFF"/>
+    ${marks[mark]}
+  </g>`;
+}
+
+/** One member says something short and bright. */
+function cartoonSay(spec) {
+  const h = spec.height || 300;
+  const out = [
+    cast(200, 240, { pose: 'wave', face: spec.face || 'smile', scale: spec.scale || 1 }),
+    bubble(300, 80, 150, spec.mark || '!'),
+  ];
+  return { body: out.join('\n  '), h, key: spec.key, bare: true };
+}
+
+/** One member asks. The raised hand is the question. */
+function cartoonAsk(spec) {
+  const h = spec.height || 300;
+  const out = [
+    cast(190, 240, { pose: 'ask', face: spec.face || 'wonder', scale: spec.scale || 1 }),
+    bubble(290, 80, 150, spec.mark || '?'),
+  ];
+  return { body: out.join('\n  '), h, key: spec.key, bare: true };
+}
+
+/** One member points at whatever the film is about. */
+function cartoonShow(spec) {
+  const h = spec.height || 300;
+  const out = [
+    cast(170, 240, { pose: 'point', face: spec.face || 'smile', scale: spec.scale || 1 }),
+    bubble(290, 80, 170, spec.mark || '→'),
+  ];
+  return { body: out.join('\n  '), h, key: spec.key, bare: true };
+}
 
 /* ---- compile ----------------------------------------------------------- */
 
@@ -329,6 +423,9 @@ export function compileFigure(spec) {
     for (const pose of poses) {
       if (!POSES[pose]) throw new Error(`figures.mjs: unknown pose "${pose}". Known: ${POSES_LIST.join(', ')}`);
     }
+  }
+  if (spec.kind.startsWith('cartoon') && spec.face != null && !['smile', 'wonder'].includes(spec.face)) {
+    throw new Error('figures.mjs: cartoon face must be "smile" or "wonder"');
   }
   const { body, h, key } = build(spec);
   const aria = spec.aria || `Figure: ${spec.kind}`;
@@ -355,6 +452,9 @@ export function exampleSpec(kind) {
       between: { label: 'this way' } },
     stickAction: { kind: 'stickAction', pose: 'point', key: 'point at the thing, not the rule', aria: 'a figure acting on a block',
       figure: { pose: 'point' }, prop: { title: 'the clue', sub: '169.254.169.254', role: 'sensitive' } },
+    cartoonSay: { kind: 'cartoonSay', key: 'one member, one short line', aria: 'a cartoon character says one short thing' },
+    cartoonAsk: { kind: 'cartoonAsk', key: 'the raised hand is the question', aria: 'a cartoon character asks a question' },
+    cartoonShow: { kind: 'cartoonShow', key: 'the arm shows where to look', aria: 'a cartoon character points at the idea' },
   };
   return examples[kind];
 }
@@ -369,4 +469,7 @@ export const FIGURE_SHAPES = [
   { kind: 'stickPose', use: 'one figure in a gesture: notice, wait, reach' },
   { kind: 'stickPair', use: 'two figures with a signal between them: guide and reader' },
   { kind: 'stickAction', use: 'a figure acting on a labelled block: point at the clue' },
+  { kind: 'cartoonSay', use: 'a cartoon member with a speech bubble: one short, bright line' },
+  { kind: 'cartoonAsk', use: 'a cartoon member with a question bubble and a raised hand' },
+  { kind: 'cartoonShow', use: 'a cartoon member pointing at the thing to look at' },
 ];

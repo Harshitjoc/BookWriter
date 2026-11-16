@@ -1,8 +1,12 @@
-import { group, ok, report } from './harness.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { group, ok, report, withScratch, ROOT, SCRATCH } from './harness.mjs';
 import { discoverYoutubeFormats, pickYoutubeFormatForBook } from '../src/engine/tools/shorts/youtube-trends.mjs';
-import { ideateShorts } from '../src/engine/tools/shorts/ideate.mjs';
+import { ideateShorts, pickDiagramShape } from '../src/engine/tools/shorts/ideate.mjs';
 import { normalizeShortsPlan, validateShortsPlan, estimateShortsDuration } from '../src/shared/shorts-schema.js';
 import { buildShortsHtml } from '../src/engine/tools/shorts/renderer.mjs';
+import { renderShorts, ANIM_SAMPLE_HZ } from '../src/engine/tools/shorts/compose.mjs';
 
 group('the trend layer researches video formats, not headlines');
 const found = await discoverYoutubeFormats({ niche: 'life-is-not-fair', offline: true, limit: 6 });
@@ -35,6 +39,136 @@ ok('the plan validates', check.ok, check.errors.join(', '));
 ok('the plan keeps the format DNA', (plan.format || plan.trend?.format) === picked.format);
 ok('the plan keeps the reference', /youtube\.com/.test(plan.reference?.url || ''));
 ok('duration estimate matches', estimateShortsDuration(plan) > 14000);
+ok("the turn carries the page's own drawing or nothing",
+  idea.scenes[2].visual.art == null || idea.scenes[2].visual.art.kind === 'diagram');
+
+group('a scene may carry an engine drawing beside its words');
+const artPlan = normalizeShortsPlan({
+  title: 'One shape',
+  aspect: '9:16',
+  scenes: [
+    {
+      id: 'turn', dur: 2800, text: 'the turn', caption: 'the turn',
+      visual: { kind: 'reveal', text: 'the turn', art: { kind: 'diagram', shape: 'pipeline', animate: 'build' } },
+    },
+    {
+      id: 'walk', dur: 2000, text: 'a figure crosses', caption: 'the walk',
+      visual: { kind: 'callout', text: 'a figure crosses', art: { kind: 'figure', figure: 'stickPose', animate: 'walk' } },
+    },
+  ],
+});
+ok('normalize keeps the drawing', artPlan.scenes[0].visual.art?.shape === 'pipeline');
+const artCheck = validateShortsPlan(artPlan);
+ok('legal drawings validate', artCheck.ok, artCheck.errors.join(', '));
+
+const badShape = normalizeShortsPlan({
+  title: 'x',
+  scenes: [{ id: 's', visual: { kind: 'reveal', text: 'x', art: { kind: 'diagram', shape: 'nonsense' } } }],
+});
+ok('an unknown diagram shape is refused', !validateShortsPlan(badShape).ok);
+
+const badWave = normalizeShortsPlan({
+  title: 'x',
+  scenes: [{ id: 'w', visual: { kind: 'reveal', text: 'x', art: { kind: 'diagram', shape: 'row', animate: 'wave' } } }],
+});
+ok('a wave needs a figure with limbs', !validateShortsPlan(badWave).ok);
+
+const badTilt = normalizeShortsPlan({
+  title: 'x',
+  scenes: [{ id: 't', visual: { kind: 'callout', text: 'x', art: { kind: 'figure', figure: 'stickPose', animate: 'tilt' } } }],
+});
+ok('a tilt needs an isometric figure', !validateShortsPlan(badTilt).ok);
+
+const badFrame = normalizeShortsPlan({
+  title: 'x',
+  scenes: [{ id: 'k', visual: { kind: 'kinetic-text', text: 'x', art: { kind: 'diagram', shape: 'row' } } }],
+});
+ok('a kinetic-text frame cannot carry art', !validateShortsPlan(badFrame).ok);
+
+group("ideation picks a shape from the page's own words");
+ok('shrinking words pick a funnel', pickDiagramShape('the pool of hours keeps shrinking') === 'funnel');
+ok('steps in time pick a timeline', pickDiagramShape('it happens in three stages') === 'timeline');
+ok('before and after pick the pair', pickDiagramShape('life before, and after') === 'beforeAfter');
+ok('confrontation picks the attack', pickDiagramShape('the attack on your attention') === 'attack');
+ok('a process picks the pipeline', pickDiagramShape('an assembly line of choices') === 'pipeline');
+ok('quiet words pick nothing', pickDiagramShape('a calm page about fairness') === null);
+
+group('the renderer embeds the drawing');
+const artHtml = buildShortsHtml({
+  plan: artPlan, size: { width: 1080, height: 1920 }, motionHref: 'film-motion.js', timings: [2800, 2000],
+});
+ok('the drawing is embedded', /<svg/.test(artHtml));
+ok('the frame declares its animation', /data-anim="build"/.test(artHtml));
+ok('the frame carries its measured length', /--scene-ms:2800ms/.test(artHtml));
+ok('the motion runtime is loaded', /film-motion\.js/.test(artHtml));
+ok('an art frame gets the art layout', /class="scene reveal has-art/.test(artHtml));
+ok('a text-only frame stays plain', !/class="scene kinetic has-art/.test(artHtml));
+
+let refusedArt = '';
+try {
+  buildShortsHtml({
+    plan: { title: 'x', scenes: [{ id: 'a', dur: 2000, visual: { kind: 'reveal', text: 'x', art: { kind: 'figure', figure: 'nopeFigure' } } }] },
+    size: { width: 1080, height: 1920 },
+  });
+} catch (e) { refusedArt = e.message; }
+ok('an unknown figure is refused at render time', /could not be drawn/.test(refusedArt), refusedArt);
+
+group('an animated short renders end to end');
+const hasFfmpeg = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0;
+const hasFfprobe = spawnSync('ffprobe', ['-version'], { encoding: 'utf8' }).status === 0;
+ok('ffmpeg is installed', hasFfmpeg);
+ok('ffprobe is installed', hasFfprobe);
+
+if (hasFfmpeg && hasFfprobe) {
+  await withScratch(async () => {
+    const shortPlan = normalizeShortsPlan({
+      title: 'A moving short',
+      aspect: '9:16',
+      loopable: false,
+      scenes: [
+        {
+          id: 'build', dur: 2400, text: 'the idea takes shape', caption: 'it builds',
+          visual: { kind: 'reveal', text: 'the idea takes shape', art: { kind: 'diagram', shape: 'pipeline', animate: 'build' } },
+          motion: { type: 'none' },
+        },
+        {
+          id: 'card', dur: 1800, text: 'one idea, one page', caption: '',
+          visual: { kind: 'kinetic-text', text: 'one idea, one page' },
+          motion: { type: 'none' },
+        },
+      ],
+    }, { fallbackTitle: 'A moving short' });
+    const runDir = path.join(ROOT, 'books', SCRATCH, 'shorts-run');
+    let out;
+    try {
+      out = await renderShorts({
+        plan: shortPlan, size: { width: 540, height: 960 }, workDir: runDir,
+        outFile: path.join(runDir, 'short.mp4'), silent: true, sfx: false,
+      });
+    } catch (e) {
+      ok('the animated short was made', false, e.message);
+      return;
+    }
+    ok('the animated short was made', fs.existsSync(out.outFile), path.basename(out.outFile));
+    ok('it is an mp4', fs.readFileSync(out.outFile).subarray(4, 8).toString('ascii') === 'ftyp');
+    ok('it has weight', fs.statSync(out.outFile).size > 20_000, `${fs.statSync(out.outFile).size} bytes`);
+
+    const framesDir = path.join(out.workDir, 'frames');
+    const steps = Math.max(8, Math.ceil((2400 * ANIM_SAMPLE_HZ) / 1000));
+    ok('the drawing was stepped at 12Hz for its own length',
+      fs.readdirSync(framesDir).filter((f) => /^a01_\d{3}\.png$/.test(f)).length === steps + 1,
+      `${steps + 1} frames expected`);
+    ok('the still scene keeps its single png', fs.existsSync(path.join(framesDir, 'scene-02.png')));
+
+    const probe = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration',
+      '-of', 'default=nw=1:nk=1', out.outFile], { encoding: 'utf8' });
+    const real = Number(probe.stdout.trim());
+    ok('the mp4 really lasts that long',
+      Math.abs(real * 1000 - out.durationMs) < 400, `${real}s vs ${out.durationMs / 1000}s`);
+  });
+}
+
+report('shorts');
 
 group('the renderer outputs the vertical frames');
 const html = buildShortsHtml({ plan, size: { width: 1080, height: 1920 } });

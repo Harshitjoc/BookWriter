@@ -5,6 +5,10 @@
    from book ideas and ride trends, not for faithfully filming pages.
    ========================================================================== */
 
+import { FIGURE_KINDS } from '../engine/tools/figures.mjs';
+import { KINDS as DIAGRAM_KINDS } from '../engine/tools/diagram.mjs';
+import { ANIMATE_KINDS, ANIM_LIMB_FIGURES, ANIM_ISO_FIGURES } from './storyboard.js';
+
 export const SHORTS_VERSION = 1;
 
 export const SHORTS_ASPECTS = {
@@ -36,6 +40,12 @@ export const SHORTS_VISUAL_KINDS = [
 
 export const SHORTS_TRANSITIONS = ['cut', 'fade', 'zoom', 'swipe', 'none'];
 export const SHORTS_SFX = ['pop', 'whoosh', 'click', 'impact', 'swoosh', 'tick', 'whoomp'];
+
+/* A scene may carry an engine drawing beside its words (visual.art): the same
+   compiled figures and diagrams films use. Only the frames that can hold a
+   drawing take one; a kinetic-text or split frame stays text-only. */
+export const SHORTS_ART_KINDS = ['figure', 'diagram'];
+export const SHORTS_ART_FRAMES = ['hook', 'callout', 'reveal', 'book-idea', 'payoff'];
 
 export const MAX_SHORTS_SEC = 60;
 export const MIN_SHORTS_SEC = 5;
@@ -86,6 +96,36 @@ export function normalizeShortsPlan(input, { fallbackTitle = 'Viral Short', aspe
   };
 }
 
+/** Report every reason a scene's optional engine drawing cannot be rendered. */
+function validateShortsArt(art, at, errors) {
+  if (!SHORTS_ART_KINDS.includes(art.kind)) {
+    errors.push(`${at} art must be a figure or a diagram`);
+    return;
+  }
+  if (art.kind === 'figure') {
+    if (!FIGURE_KINDS.includes(art.figure)) {
+      errors.push(`${at} art figure must be one of ${FIGURE_KINDS.join(', ')}`);
+    }
+  } else if (art.spec != null && !isObj(art.spec)) {
+    errors.push(`${at} art diagram spec must be an object`);
+  } else if (art.spec == null && !DIAGRAM_KINDS.includes(art.shape)) {
+    errors.push(`${at} art diagram needs a shape (${DIAGRAM_KINDS.join(', ')}) or a spec`);
+  }
+  if (art.animate != null) {
+    if (!ANIMATE_KINDS.includes(art.animate)) {
+      errors.push(`${at} art animate must be one of ${ANIMATE_KINDS.join(', ')}`);
+    } else if (['walk', 'run', 'wave'].includes(art.animate)) {
+      if (art.kind !== 'figure' || !ANIM_LIMB_FIGURES.includes(art.figure)) {
+        errors.push(`${at} art ${art.animate} needs a figure with limbs (one of ${ANIM_LIMB_FIGURES.join(', ')})`);
+      }
+    } else if (art.animate === 'tilt') {
+      if (art.kind !== 'figure' || !ANIM_ISO_FIGURES.includes(art.figure)) {
+        errors.push(`${at} art tilt needs an isometric figure (one of ${ANIM_ISO_FIGURES.join(', ')})`);
+      }
+    }
+  }
+}
+
 export function validateShortsPlan(input) {
   const errors = [];
   const warnings = [];
@@ -100,9 +140,17 @@ export function validateShortsPlan(input) {
   if (total < MIN_SHORTS_SEC) warnings.push(`very short (${total.toFixed(1)}s)`);
   if (total > TARGET_SHORTS_MAX_SEC) warnings.push('over target length for max retention; consider cutting');
   input.scenes.forEach((s, i) => {
-    if (!isObj(s.visual)) errors.push(`scene ${i + 1} has no visual`);
-    else if (!SHORTS_VISUAL_KINDS.includes(s.visual.kind)) {
-      errors.push(`scene ${i + 1} unknown visual kind "${s.visual.kind}"`);
+    const at = `scene ${i + 1}`;
+    if (!isObj(s.visual)) {
+      errors.push(`${at} has no visual`);
+    } else if (!SHORTS_VISUAL_KINDS.includes(s.visual.kind)) {
+      errors.push(`${at} unknown visual kind "${s.visual.kind}"`);
+    } else if (isObj(s.visual.art)) {
+      if (!SHORTS_ART_FRAMES.includes(s.visual.kind)) {
+        errors.push(`${at} a ${s.visual.kind} frame cannot carry art; only ${SHORTS_ART_FRAMES.join(', ')} can`);
+      } else {
+        validateShortsArt(s.visual.art, at, errors);
+      }
     }
   });
   return { ok: errors.length === 0, errors, warnings };

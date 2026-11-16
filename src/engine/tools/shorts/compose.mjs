@@ -9,7 +9,13 @@ import { speak, writeTtsScript } from './voice.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../../../..');
+const FILM_MOTION = path.join(ROOT, 'src', 'engine', 'motion', 'film-motion.js');
 const pad2 = (n) => String(n).padStart(2, '0');
+
+/* Animated scenes are captured this many times a second, then played back at
+   their own tempo — the same budget films use, so a short's drawing is stepped
+   the same way a film's is. */
+export const ANIM_SAMPLE_HZ = 12;
 
 function ff(args, { ffmpeg = 'ffmpeg' } = {}) {
   const r = spawnSync(ffmpeg, args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
@@ -105,6 +111,26 @@ function renderClip({ image, out, durMs, fps, size, motion, isFirst, isLast, loo
   ]);
 }
 
+/* An animated scene arrives as a numbered png sequence played at its capture
+   rate; the drawing's own motion replaces the zoompan a still gets. */
+function renderClipSequence({ pattern, out, durMs, fps, size, sampleHz, isFirst, isLast, loopable }) {
+  const { width: w, height: h } = size;
+  const frames = Math.max(1, Math.round((durMs / 1000) * fps));
+  const filters = [`scale=${w}:${h},setsar=1`];
+  if (isFirst) filters.push('fade=t=in:st=0:d=0.22');
+  if (isLast && !loopable) {
+    const start = Math.max(0, (durMs / 1000) - 0.3);
+    filters.push(`fade=t=out:st=${start.toFixed(3)}:d=0.25`);
+  }
+  filters.push('format=yuv420p');
+  ff([
+    '-y', '-framerate', String(sampleHz), '-start_number', '0', '-i', pattern,
+    '-vf', filters.join(','), '-frames:v', String(frames), '-r', String(fps),
+    '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
+    '-pix_fmt', 'yuv420p', out,
+  ]);
+}
+
 function renderGenClip({ genClip, out, durMs, fps, size, isFirst, isLast, loopable }) {
   const { width: w, height: h } = size;
   const frames = Math.max(1, Math.round((durMs / 1000) * fps));
@@ -148,6 +174,47 @@ function makeSceneAudio({ index, durMs, voiceFile, sfxFile, workDir }) {
   return audio;
 }
 
+/* Animated scenes are stepped through their measured length one seek at a
+   time — the same deterministic pause films use, so a scene's drawing moves
+   for as long as its words do. Stills for every scene are captured first
+   (animations frozen); this pass re-opens the page with the motion runtime
+   live and walks only the frames that declare one. */
+async function captureAnimatedFrames({ htmlFile, framesDir, size, scenes, durations, log }) {
+  const steps = new Map();
+  const animated = [];
+  scenes.forEach((s, i) => { if (s.visual?.art?.animate) animated.push(i); });
+  if (!animated.length) return steps;
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({
+      viewport: { width: size.width, height: size.height },
+      deviceScaleFactor: 1,
+    });
+    await page.goto(pathToFileURL(htmlFile).href, { waitUntil: 'load' });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForFunction(() => window.__filmReady === true);
+    await page.waitForTimeout(120);
+    const frames = await page.$$('.frame');
+    for (const i of animated) {
+      const durMs = durations[i];
+      const n = Math.max(8, Math.ceil((durMs * ANIM_SAMPLE_HZ) / 1000));
+      for (let k = 0; k <= n; k++) {
+        const t = Math.round((k * durMs) / n);
+        await page.evaluate(({ el, tMs }) => window.__filmSeek(el, tMs), { el: frames[i], tMs: t });
+        await frames[i].screenshot({
+          path: path.join(framesDir, `a${pad2(i + 1)}_${String(k).padStart(3, '0')}.png`),
+        });
+      }
+      steps.set(i, n);
+      log(`scene ${i + 1}: animated, ${n + 1} steps at ${ANIM_SAMPLE_HZ}Hz`);
+    }
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+  return steps;
+}
+
 export async function renderShorts({
   plan, size, workDir, outFile, silent = false, sfx = true, voice = 'auto',
   genClips = null, log = () => {},
@@ -164,12 +231,10 @@ export async function renderShorts({
   const fontsCss = path.join(ROOT, 'src', 'engine', 'fonts', 'fonts.css');
   const fontsHref = path.relative(workDir, fontsCss).split(path.sep).join('/')
     .split('/').map((p) => (p === '..' ? '..' : encodeURIComponent(p))).join('/');
-  fs.writeFileSync(htmlFile, buildShortsHtml({ plan, size }), 'utf8');
   fs.writeFileSync(cssFile, buildShortsMotionCss({ fontsCssHref: fontsHref }), 'utf8');
 
   const scenes = plan.scenes || [];
   log(`${scenes.length} scenes, ${size.width}x${size.height} @ ${plan.fps || 30}fps`);
-  const frameFiles = await captureFrames({ htmlFile, framesDir, size, count: scenes.length });
 
   let usingVoice = !silent;
   const voiceFiles = new Array(scenes.length).fill(null);
@@ -192,10 +257,25 @@ export async function renderShorts({
     }
   }
 
+  /* Time the voice first: an animated scene needs its measured length before
+     a frame exists, so the drawing can be stretched to the words. */
   const durations = scenes.map((s, i) => {
     let d = Math.max(200, Number(s.dur) || 2000);
     if (usingVoice && voiceMs[i]) d = Math.max(d, voiceMs[i] + 320);
     return Math.round(d / 10) * 10;
+  });
+
+  const animScenes = scenes.some((s) => s.visual?.art?.animate);
+  let motionHref = null;
+  if (animScenes) {
+    motionHref = path.relative(workDir, FILM_MOTION).split(path.sep).join('/')
+      .split('/').map((p) => (p === '..' ? '..' : encodeURIComponent(p))).join('/');
+  }
+  fs.writeFileSync(htmlFile, buildShortsHtml({ plan, size, motionHref, timings: durations }), 'utf8');
+
+  const frameFiles = await captureFrames({ htmlFile, framesDir, size, count: scenes.length });
+  const animSteps = await captureAnimatedFrames({
+    htmlFile, framesDir, size, scenes, durations, log,
   });
 
   const sfxDir = path.join(workDir, 'sfx');
@@ -207,9 +287,18 @@ export async function renderShorts({
     const scene = scenes[i];
     const clip = path.join(clipsDir, `clip-${pad2(i + 1)}.mp4`);
     const genClip = genClips && genClips[i];
+    const steps = animSteps.get(i);
     if (genClip) {
       renderGenClip({
         genClip, out: clip, durMs: durations[i], fps: plan.fps || 30, size,
+        isFirst: i === 0, isLast: i === scenes.length - 1,
+        loopable: plan.loopable !== false,
+      });
+    } else if (steps) {
+      renderClipSequence({
+        pattern: path.join(framesDir, `a${pad2(i + 1)}_%03d.png`),
+        out: clip, durMs: durations[i], fps: plan.fps || 30, size,
+        sampleHz: ANIM_SAMPLE_HZ,
         isFirst: i === 0, isLast: i === scenes.length - 1,
         loopable: plan.loopable !== false,
       });

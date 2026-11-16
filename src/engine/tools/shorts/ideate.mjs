@@ -152,6 +152,27 @@ function sfxFor(format, index) {
   return plan[index] || null;
 }
 
+/* Which engine shape the short shows is a presentation choice, decided by the
+   page's own words — never a fact, so it cannot invent one. The table is
+   ordered: a page about steps in time gets a timeline before it gets a
+   pipeline, and a shrinking story gets a funnel before a process reading.
+   No match means no drawing; the short keeps its words only. */
+const SHAPE_TABLE = [
+  ['timeline', /\b(steps?|stages?|phases?|first|then|next|finally|later|eventually|over time|years?|days?|weeks?|months?|generations?)\b/i],
+  ['funnel', /\b(shrinks?|shrinking|shrank|narrow(s|ed|ing)?|fewer|less and less|drop(s|ped|ping)?|decline|dwindl\w*|converge|filter\w*)\b/i],
+  ['beforeAfter', /\b(before|after|used to|no longer|was|now|changed|turn(ed)? into)\b/i],
+  ['attack', /\b(attack\w*|fight\w*|battle|against|defend\w*|threat\w*|enem\w*|versus|\bvs\.?\b|risk\w*|danger\w*)\b/i],
+  ['pipeline', /\b(process\w*|pipeline|flows?|chain|sequence|assembly|line|system|machine)\b/i],
+];
+
+export function pickDiagramShape(text) {
+  const words = String(text || '');
+  for (const [shape, re] of SHAPE_TABLE) {
+    if (re.test(words)) return shape;
+  }
+  return null;
+}
+
 function buildScenes({ context, page, format }) {
   const timing = timingFor(format);
   const title = page.title || context.title;
@@ -161,6 +182,10 @@ function buildScenes({ context, page, format }) {
   const contextNarration = pickLine(page.secondSentence, page.diagram, page.firstSentence, title);
   const turnText = pickLine(page.diagram, page.thirdSentence, page.secondSentence, page.firstSentence);
   const turnNarration = turnText;
+  /* The turn shows the page's own drawing, building itself while its words
+     are spoken. The shape comes from the page's words; the drawing is the
+     engine's example for that shape, recompiled unlabelled. */
+  const turnShape = pickDiagramShape([page.diagram, page.title].join(' '));
   const ideaText = pickLine(page.close, page.thirdSentence, page.secondSentence, page.sub, title);
   const ideaNarration = ideaText;
   const loopText = loopFor(format, page, context);
@@ -194,7 +219,11 @@ function buildScenes({ context, page, format }) {
       text: turnText,
       narration: turnNarration,
       caption: 'the turn',
-      visual: { kind: 'reveal', text: turnText },
+      visual: {
+        kind: 'reveal',
+        text: turnText,
+        ...(turnShape ? { art: { kind: 'diagram', shape: turnShape, animate: 'build' } } : {}),
+      },
       transition: 'cut',
       sfx: sfxFor(format, 2),
       motion: { type: 'zoom-out', intensity: 0.14 },

@@ -136,6 +136,15 @@ with the same technique.
   rule; the aria-label the page already carries stays the content source.
 - `compose.mjs`: animated shorts scenes use the same seek-capture image
   sequence; static ones keep the single-still + zoompan path.
+- Built and settled (2026-11-16): the drawing rides as `visual.art`
+  (`{kind:'figure'|'diagram', figure|shape, spec?, animate?}`) on
+  hook/callout/reveal/book-idea/payoff frames, compiled by the same
+  `compileFigure`/`compileDiagram` path films use. The art box is a paper
+  plate — the engine compiles its colours for the book's light page, and on
+  the dark reel background they disappear, so the drawing gets the
+  book-card's white surface. Voice timing happens before the shorts html is
+  written, so an animated scene's `--scene-ms` is its measured length, the
+  same order films use.
 
 ### Free images (phase 6)
 

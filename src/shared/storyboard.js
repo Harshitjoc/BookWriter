@@ -46,9 +46,9 @@ export const VISUAL_KINDS = ['title', 'page', 'figure', 'diagram'];
 export const ANIMATE_KINDS = ['draw', 'build', 'walk', 'run', 'wave', 'tilt'];
 /* figures with limbs: the stick cast and the cartoon cast both tag
    .m-arm/.m-leg/.m-body, so both can be played by the limb cycle */
-const ANIM_LIMB_FIGURES = ['stickPose', 'stickPair', 'stickAction',
+export const ANIM_LIMB_FIGURES = ['stickPose', 'stickPair', 'stickAction',
   'cartoonSay', 'cartoonAsk', 'cartoonShow'];
-const ANIM_ISO_FIGURES = ['isoStack', 'isoSlab', 'isoGrid', 'isoPit', 'isoRow'];
+export const ANIM_ISO_FIGURES = ['isoStack', 'isoSlab', 'isoGrid', 'isoPit', 'isoRow'];
 
 export const DEFAULT_ASPECT = '16:9';
 export const DEFAULT_FPS = 30;

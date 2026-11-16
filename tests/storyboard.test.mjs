@@ -64,6 +64,29 @@ group('a storyboard is checked before a frame is drawn');
     validateStoryboard(board({ scenes: [scene({ visual: { kind: 'diagram', shape: 'row' } })] })).ok);
   ok('a diagram spec passes',
     validateStoryboard(board({ scenes: [scene({ visual: { kind: 'diagram', spec: { kind: 'row' } } })] })).ok);
+  ok('a stick figure may walk',
+    validateStoryboard(board({ scenes: [scene({ visual: { kind: 'figure', figure: 'stickPose', animate: 'walk' } })] })).ok);
+  ok('a stick pair may wave',
+    validateStoryboard(board({ scenes: [scene({ visual: { kind: 'figure', figure: 'stickPair', animate: 'wave' } })] })).ok);
+  ok('an isometric figure may tilt',
+    validateStoryboard(board({ scenes: [scene({ visual: { kind: 'figure', figure: 'isoStack', animate: 'tilt' } })] })).ok);
+  ok('a diagram may draw itself on',
+    validateStoryboard(board({ scenes: [scene({ visual: { kind: 'diagram', shape: 'row', animate: 'draw' } })] })).ok);
+  ok('an unknown animate verb is refused',
+    !validateStoryboard(board({ scenes: [scene({ visual: { kind: 'figure', figure: 'stickPose', animate: 'spin' } })] })).ok);
+  ok('a title card cannot animate',
+    !validateStoryboard(board({ scenes: [scene({ visual: { kind: 'title', animate: 'draw' } })] })).ok);
+  ok('a page cannot animate',
+    !validateStoryboard(board({ scenes: [scene({ visual: { kind: 'page', page: 1, animate: 'draw' } })] })).ok);
+  ok('a walk needs a stick figure',
+    !validateStoryboard(board({ scenes: [scene({ visual: { kind: 'figure', figure: 'isoStack', animate: 'walk' } })] })).ok);
+  ok('a tilt needs an isometric figure',
+    !validateStoryboard(board({ scenes: [scene({ visual: { kind: 'figure', figure: 'stickPose', animate: 'tilt' } })] })).ok);
+  ok('a diagram cannot walk',
+    !validateStoryboard(board({ scenes: [scene({ visual: { kind: 'diagram', shape: 'row', animate: 'wave' } })] })).ok);
+  ok('animate rides through normalize',
+    normalizeStoryboard(board({ scenes: [scene({ visual: { kind: 'figure', figure: 'stickPose', animate: 'run' } })] }))
+      .scenes[0].visual.animate === 'run');
   ok('page 0 is refused',
     !validateStoryboard(board({ scenes: [scene({ visual: { kind: 'page', page: 0 } })] })).ok);
   ok('a page past the end of the book is refused',

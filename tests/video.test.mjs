@@ -201,4 +201,75 @@ if (hasFfmpeg && hasFfprobe) {
   });
 }
 
+group('an animated scene is stepped, then played');
+
+if (hasFfmpeg && hasFfprobe) {
+  await withScratch(async () => {
+    const bookDir = path.join(ROOT, 'books', SCRATCH);
+    const plan = {
+      title: 'A moving test video',
+      aspect: '16:9',
+      fps: 24,
+      voice: 'auto',
+      scenes: [
+        {
+          id: 'open', narration: 'This scene stays perfectly still.',
+          caption: 'A still card.', visual: { kind: 'title' }, holdMs: 300, transition: 'cut',
+        },
+        {
+          id: 'wave', narration: 'The figure waves at the reader, in place.',
+          caption: 'A wave, in place.', visual: { kind: 'figure', figure: 'stickPose', animate: 'wave' },
+          holdMs: 300, transition: 'cut',
+        },
+        {
+          id: 'draw', narration: 'The diagram draws itself on, line by line.',
+          caption: 'Drawn, not invented.', visual: { kind: 'diagram', shape: 'row', animate: 'draw' },
+          holdMs: 300, transition: 'cut',
+        },
+      ],
+    };
+    fs.writeFileSync(path.join(bookDir, 'storyboard.json'), JSON.stringify(plan, null, 2));
+
+    let first;
+    try { first = await makeVideo({ bookDir, silent: true, width: 320, captions: true }); }
+    catch (e) { ok('the animated video was made', false, e.message); return; }
+    ok('the animated video was made', fs.existsSync(first.out), path.relative(ROOT, first.out));
+    ok('it is an mp4', fs.readFileSync(first.out).subarray(4, 8).toString('ascii') === 'ftyp');
+    ok('one clip per scene', first.scenes.length === 3);
+    ok('the duration is the sum of the scenes',
+      first.durationMs === first.scenes.reduce((sum, s) => sum + s.ms, 0));
+
+    const filmText = fs.readFileSync(first.filmHtml, 'utf8');
+    ok('the still scene carries no animation', /data-scene="open"><div class="visual title-visual"/.test(filmText));
+    ok('the wave scene declares itself', /data-anim="wave"/.test(filmText));
+    ok('the draw scene declares itself', /data-anim="draw"/.test(filmText));
+    ok('each animated frame carries its measured length', /--scene-ms:\d+ms/.test(filmText));
+    ok('the film loads the motion runtime', /film-motion\.js/.test(filmText));
+    ok('a still scene keeps its single png',
+      fs.existsSync(path.join(first.workDir, 'frames', 'f01.png')));
+
+    const framesDir = path.join(first.workDir, 'frames');
+    const waveMs = first.scenes[1].ms;
+    const waveSteps = Math.ceil((waveMs * 12) / 1000);
+    ok('the wave was stepped at 12Hz for its own length',
+      fs.readdirSync(framesDir).filter((f) => /^a02_\d{3}\.png$/.test(f)).length === waveSteps + 1,
+      `${waveSteps + 1} frames for ${waveMs}ms`);
+
+    const probe = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration',
+      '-of', 'default=nw=1:nk=1', first.out], { encoding: 'utf8' });
+    const real = Number(probe.stdout.trim());
+    ok('the mp4 really lasts that long',
+      Math.abs(real * 1000 - first.durationMs) < 400, `${real}s vs ${first.durationMs / 1000}s`);
+
+    /* The same seek must give the same pixels: film one frame aside, run the
+       whole thing again, and compare the pngs byte for byte. */
+    const aside = path.join(first.workDir, 'a02_000.aside.png');
+    fs.copyFileSync(path.join(framesDir, 'a02_000.png'), aside);
+    const second = await makeVideo({ bookDir, silent: true, width: 320, captions: true });
+    ok('the second run steps identically',
+      fs.readFileSync(aside).equals(
+        fs.readFileSync(path.join(second.workDir, 'frames', 'a02_000.png'))));
+  });
+}
+
 report('VIDEO');

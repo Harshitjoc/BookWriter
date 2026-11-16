@@ -173,6 +173,27 @@ with the same technique.
   repeated renders do not re-fetch).
 - The cartoon spike's character vocabulary.
 
+## Settled during the builder check
+
+- **Animation timeline vs measured length.** The voice is timed *before* the
+  film is built, so each scene's measured length is known when its animation
+  is laid out. The film document carries a per-frame `--scene-ms`; draw/build
+  staggers stretch across it. A scene animates for its whole measured length,
+  and the finished pose holds for the last beat.
+- **Shorts visuals.** A short recompiles the chosen shape unlabelled — the
+  same `withoutLabels` path films use. The page's own words decide *which*
+  shape, never what it says.
+- **Tilt.** The 3D perspective lives on the HTML wrapper the svg sits in (one
+  flat plane, which Chromium composites reliably), never on svg children. The
+  compiled polygons are untouched.
+- **Auto-plan step 1.** A deterministic heuristic over the board data picks
+  the topic/angle; the existing LLM storyboard call stays step 2. No new cost.
+- **Walk/run.** In place — the compiled figure steps where it stands.
+
+Open, for the owner (phase 6 only): whether the AI photo fallback fires
+automatically inside a render click when Openverse finds nothing, and where
+attribution lives (sidecar file vs on-screen credits).
+
 ## What the builder must not decide
 
 - The planner may never name a visual outside the renderer's catalog, and

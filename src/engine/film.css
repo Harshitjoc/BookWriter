@@ -132,3 +132,88 @@ body{
   color:var(--ink);
   text-wrap:pretty;
 }
+
+/* ==========================================================================
+   scene animation  -  only inside a frame that declares data-anim
+   --------------------------------------------------------------------------
+   film-motion.js assigns the classes and the delays; this file only supplies
+   the keyframes. Every rule here is scoped to section[data-anim], so a frame
+   without an animation plan stays exactly the still it always was, and the
+   printed page can never see any of it. Timings stretch to the scene: each
+   frame carries --scene-ms, written in by make-video.mjs from the measured
+   narration length.
+   ========================================================================== */
+
+/* A stroke draws itself on: the dash travels the path's own length. The
+   --m-len custom property is measured per element by film-motion.js. */
+section[data-anim] .f-draw{
+  stroke-dasharray:var(--m-len, 1000);
+  animation:f-draw var(--f-dur, .7s) ease-out both;
+}
+@keyframes f-draw{
+  from{ stroke-dashoffset:var(--m-len, 1000); }
+  to{ stroke-dashoffset:0; }
+}
+
+/* A stage fades in and settles a few pixels, like a card laid on a table. */
+section[data-anim] .f-step{
+  animation:f-step var(--f-dur, .5s) ease-out both;
+}
+@keyframes f-step{
+  from{ opacity:0; transform:translateY(6px); }
+  to{ opacity:1; transform:translateY(0); }
+}
+
+/* Stick figures: the compiler already tags .m-arm / .m-leg / .m-body, so the
+   film plays the same limb vocabulary the book does, in place. A run is the
+   same cycle, twice the tempo. */
+section[data-anim="run"]{ --f-limb:.7s; }
+section[data-anim="walk"] svg .m-arm,
+section[data-anim="run"] svg .m-arm{
+  transform-box:fill-box; transform-origin:top center;
+  animation:f-step-arm var(--f-limb, 1.6s) ease-in-out infinite;
+}
+section[data-anim="walk"] svg .m-leg,
+section[data-anim="run"] svg .m-leg{
+  transform-box:fill-box; transform-origin:top center;
+  animation:f-step-leg var(--f-limb, 1.6s) ease-in-out infinite;
+}
+section[data-anim="walk"] svg .m-body,
+section[data-anim="run"] svg .m-body{
+  transform-box:fill-box;
+  animation:f-bob 1s ease-in-out infinite;
+}
+section[data-anim="wave"] svg .m-arm{
+  transform-box:fill-box; transform-origin:top center;
+  animation:f-wave 1.6s ease-in-out infinite;
+}
+@keyframes f-step-arm{
+  0%, 100%{ transform:rotate(9deg); }
+  50%{ transform:rotate(-9deg); }
+}
+@keyframes f-step-leg{
+  0%, 100%{ transform:rotate(-9deg); }
+  50%{ transform:rotate(9deg); }
+}
+@keyframes f-wave{
+  0%, 100%{ transform:rotate(0deg); }
+  50%{ transform:rotate(-28deg); }
+}
+@keyframes f-bob{
+  0%, 100%{ transform:translateY(0); }
+  50%{ transform:translateY(-2px); }
+}
+
+/* The isometric tilt rotates the wrapper the svg sits in — one flat plane,
+   which Chromium reliably composites in 3D — never the polygons inside it. */
+section[data-anim="tilt"]{
+  perspective:900px;
+}
+section[data-anim="tilt"] .art-visual{
+  transform-style:preserve-3d;
+  animation:f-tilt 7s ease-in-out infinite alternate;
+}
+@keyframes f-tilt{
+  from{ transform:rotateX(7deg) rotateY(-6deg); }
+  to{ transform:rotateX(-5deg) rotateY(7deg); }
+}

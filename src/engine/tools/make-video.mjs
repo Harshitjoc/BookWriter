@@ -57,6 +57,11 @@ const TOOLS = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = path.resolve(TOOLS, '..');
 const ROOT = path.resolve(ENGINE, '..', '..');
 const FILM_CSS = path.join(ENGINE, 'film.css');
+const FILM_MOTION = path.join(ENGINE, 'motion', 'film-motion.js');
+/* Animated scenes are captured this many times a second, then played back at
+   their own tempo. 12 is enough for a calm diagram build and keeps the png
+   count honest on long scenes. */
+export const ANIM_SAMPLE_HZ = 12;
 
 export const LEAD_MS = 400;
 export const FADE_OUT_MS = 500;
@@ -175,7 +180,7 @@ export function visualMarkup(scene, { bookTitle = '', index = 0 } = {}) {
   throw new Error(`scene ${index + 1} has an unknown visual kind "${v.kind}"`);
 }
 
-export function buildFilmHtml({ board, look, size, visuals, captions = true, cssHref }) {
+export function buildFilmHtml({ board, look, size, visuals, captions = true, cssHref, timings = [], motionHref = null }) {
   const capSize = Math.min(56, Math.max(30, Math.round(Math.min(size.width, size.height) * 0.042)));
   const padX = Math.round(size.width * 0.07);
   const padY = Math.round(size.height * 0.07);
@@ -194,7 +199,11 @@ export function buildFilmHtml({ board, look, size, visuals, captions = true, css
     const caption = captions
       ? `<div class="film-caption"><span>${esc(s.caption)}</span></div>`
       : '';
-    return `<section class="frame" data-scene="${esc(s.id)}">${visuals[i]}${caption}</section>`;
+    const anim = s.visual && s.visual.animate ? esc(s.visual.animate) : '';
+    const ms = timings[i] ? timings[i].sceneMs : 4000;
+    return `<section class="frame" data-scene="${esc(s.id)}"` +
+      (anim ? ` data-anim="${anim}" style="--scene-ms:${ms}ms"` : '') +
+      `>${visuals[i]}${caption}</section>`;
   });
 
   return `<!doctype html>
@@ -207,7 +216,7 @@ export function buildFilmHtml({ board, look, size, visuals, captions = true, css
 </head>
 <body><main class="reel">
 ${frames.join('\n')}
-</main></body>
+</main>${motionHref ? `<script src="${esc(motionHref)}"></script>` : ''}</body>
 </html>
 `;
 }
@@ -321,7 +330,7 @@ function runFfmpeg(args, { ffmpeg = 'ffmpeg' } = {}) {
 
 function encodeScene({
   frame, out, size, fps, timing, transition, paper, audio, sfx, fadeOut, ffmpeg,
-  genClip,
+  genClip, steps = 0, sampleHz = ANIM_SAMPLE_HZ,
 }) {
   const w = size.width;
   const h = size.height;
@@ -363,7 +372,15 @@ function encodeScene({
     return runFfmpeg(args, { ffmpeg });
   }
 
-  const still = addInput(['-loop', '1', '-framerate', String(fps), '-t', sec(timing.sceneMs), '-i', frame]);
+  /* An animated scene arrives as a numbered png sequence played at its own
+     capture rate; a still scene is one png held for the whole take. Both go
+     through the same graph below. */
+  if (steps > 1) {
+    args.push('-framerate', String(sampleHz), '-start_number', '0', '-i', frame);
+  } else {
+    args.push('-loop', '1', '-framerate', String(fps), '-t', sec(timing.sceneMs), '-i', frame);
+  }
+  const still = 0;
   const base = transition === 'draw'
     ? addInput(['-f', 'lavfi', '-t', sec(timing.leadMs), '-i', `color=c=0x${hex}:s=${w}x${h}:r=${fps}`])
     : null;
@@ -601,6 +618,8 @@ export async function makeVideo({
     .filter((s) => s.visual?.kind === 'page')
     .map((s) => Number(s.visual.page)))].sort((a, b) => a - b);
 
+  const animSteps = [];   // capture steps per scene; 0 = a still
+  const timings = [];
   let look = DEFAULT_LOOK;
   const browser = await chromium.launch();
   try {
@@ -609,12 +628,37 @@ export async function makeVideo({
       if (pageNumbers.length) log(`photographed ${pageNumbers.length} book page${pageNumbers.length === 1 ? '' : 's'}`);
     }
 
+    /* Time the voice first. An animated scene needs its measured length
+       before a frame exists, so the drawing can be stretched to the words
+       instead of the other way round. */
+    if (!silent) {
+      const script = path.join(workDir, 'tts.ps1');
+      fs.writeFileSync(script, TTS_SCRIPT, 'ascii');
+      for (let i = 0; i < storyboard.scenes.length; i++) {
+        const s = storyboard.scenes[i];
+        const wav = path.join(audioDir, `s${String(i + 1).padStart(2, '0')}.wav`);
+        const ms = speak({ text: s.narration, outFile: wav, voice: storyboard.voice, script, cwd: workDir });
+        timings.push(sceneTiming(s, { narrationMs: ms }));
+        log(`scene ${i + 1}: ${(ms / 1000).toFixed(1)}s spoken`);
+      }
+    } else {
+      for (const s of storyboard.scenes) timings.push(sceneTiming(s, { silent: true }));
+      log('silent: timing from the words');
+    }
+
     const decorated = storyboard.scenes.map((s) => ({ ...s, filmTitle: storyboard.title }));
     const visuals = decorated.map((s, i) => visualMarkup(s, { bookTitle, index: i }));
     const relCss = path.relative(workDir, FILM_CSS).split(path.sep).join('/')
       .split('/').map((p) => p === '..' ? '..' : encodeURIComponent(p)).join('/');
+    const animScenes = storyboard.scenes.some((s) => s.visual?.animate);
+    let relMotion = null;
+    if (animScenes) {
+      relMotion = path.relative(workDir, FILM_MOTION).split(path.sep).join('/')
+        .split('/').map((p) => p === '..' ? '..' : encodeURIComponent(p)).join('/');
+    }
     fs.writeFileSync(filmHtml, buildFilmHtml({
       board: storyboard, look, size, visuals, captions, cssHref: relCss,
+      timings, motionHref: relMotion,
     }));
 
     const page = await browser.newPage({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: 1 });
@@ -625,29 +669,31 @@ export async function makeVideo({
       throw new Error(`the film has ${frames.length} frames for ${storyboard.scenes.length} scenes`);
     }
     for (let i = 0; i < frames.length; i++) {
-      await frames[i].screenshot({ path: path.join(framesDir, `f${String(i + 1).padStart(2, '0')}.png`) });
+      const anim = storyboard.scenes[i].visual?.animate;
+      if (!anim) {
+        await frames[i].screenshot({ path: path.join(framesDir, `f${String(i + 1).padStart(2, '0')}.png`) });
+        animSteps.push(0);
+        continue;
+      }
+      /* One seek, one screenshot: the scene is stepped through its measured
+         length at ANIM_SAMPLE_HZ, an extra frame holding the finished pose. */
+      const sceneMs = timings[i].sceneMs;
+      const n = Math.max(8, Math.ceil((sceneMs * ANIM_SAMPLE_HZ) / 1000));
+      for (let k = 0; k <= n; k++) {
+        const t = Math.round((k * sceneMs) / n);
+        await page.evaluate(({ el, tMs }) => window.__filmSeek(el, tMs), { el: frames[i], tMs: t });
+        await frames[i].screenshot({
+          path: path.join(framesDir, `a${String(i + 1).padStart(2, '0')}_${String(k).padStart(3, '0')}.png`),
+        });
+      }
+      animSteps.push(n);
+      log(`scene ${i + 1}: animated, ${n + 1} steps at ${ANIM_SAMPLE_HZ}Hz`);
     }
     await page.close();
   } finally {
     await browser.close();
   }
   log('frames drawn');
-
-  const timings = [];
-  if (!silent) {
-    const script = path.join(workDir, 'tts.ps1');
-    fs.writeFileSync(script, TTS_SCRIPT, 'ascii');
-    for (let i = 0; i < storyboard.scenes.length; i++) {
-      const s = storyboard.scenes[i];
-      const wav = path.join(audioDir, `s${String(i + 1).padStart(2, '0')}.wav`);
-      const ms = speak({ text: s.narration, outFile: wav, voice: storyboard.voice, script, cwd: workDir });
-      timings.push(sceneTiming(s, { narrationMs: ms }));
-      log(`scene ${i + 1}: ${(ms / 1000).toFixed(1)}s spoken`);
-    }
-  } else {
-    for (const s of storyboard.scenes) timings.push(sceneTiming(s, { silent: true }));
-    log('silent: timing from the words');
-  }
 
   let sfxFile = null;
   if (sfx && !silent) {
@@ -671,8 +717,11 @@ export async function makeVideo({
     const s = storyboard.scenes[i];
     const clip = path.join(clipsDir, `s${String(i + 1).padStart(2, '0')}.mp4`);
     const audio = silent ? null : path.join(audioDir, `s${String(i + 1).padStart(2, '0')}.wav`);
+    const nSteps = animSteps[i];
     encodeScene({
-      frame: path.join(framesDir, `f${String(i + 1).padStart(2, '0')}.png`),
+      frame: nSteps
+        ? path.join(framesDir, `a${String(i + 1).padStart(2, '0')}_%03d.png`)
+        : path.join(framesDir, `f${String(i + 1).padStart(2, '0')}.png`),
       out: clip,
       size,
       fps: storyboard.fps,
@@ -684,6 +733,7 @@ export async function makeVideo({
       fadeOut: i === storyboard.scenes.length - 1 ? FADE_OUT_MS : 0,
       ffmpeg,
       genClip: genClips?.[i],
+      steps: nSteps,
     });
     clips.push(clip);
     log(`scene ${i + 1}: ${(timings[i].sceneMs / 1000).toFixed(2)}s`);

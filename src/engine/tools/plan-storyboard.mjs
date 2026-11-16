@@ -55,6 +55,16 @@ Visual kinds, and what each one needs:
 A figure or diagram is drawn from its shape alone: the video does not put invented
 labels on it. When the exact words matter, use a "page" scene instead.
 
+A scene may also ask to move, with "animate" on its visual:
+  - "draw"   the drawing's strokes come on one after another, in order
+  - "build"  a diagram stages itself in, piece by piece
+  - "walk" or "run"   a stick figure steps in place (stick figures only)
+  - "wave"   a stick figure waves (stick figures only)
+  - "tilt"   an isometric scene rocks gently (isometric figures only)
+A "title" or a "page" scene never animates. Use animation where the drawing IS
+the idea, on at most a third of the scenes; a film that moves everywhere moves
+nowhere.
+
 Rules:
 - Open on a "title" scene. Close on the action or the point, not on a summary.
 - One idea per scene. Four to twelve scenes is a good video.

@@ -219,6 +219,47 @@ group('the planner returns a validated storyboard, or nothing');
   try { await planStoryboard({ provider: 'ollama', fetchImpl: model() }); }
   catch (e) { noInput = /topic or a source/.test(e.message); }
   ok('planning needs a topic or a source', noInput);
+
+  let seenSystem = '';
+  const recorder = async (_url, opts) => {
+    const body = JSON.parse(opts.body);
+    seenSystem = (body.messages || []).filter((m) => m.role === 'system').map((m) => m.content).join('\n');
+    return model()(_url, opts);
+  };
+  await planStoryboard({ topic: 'x', provider: 'ollama', fetchImpl: recorder });
+  ok('the prompt names every animate verb',
+    ['draw', 'build', 'walk', 'run', 'wave', 'tilt'].every((v) => seenSystem.includes(`"${v}"`)));
+  ok('the prompt says a title or page never animates', /never animates/.test(seenSystem));
+
+  const moving = await planStoryboard({
+    topic: 'x', provider: 'ollama', scenes: 3,
+    fetchImpl: model({
+      answer: JSON.stringify({
+        title: 'A moving plan',
+        scenes: [
+          scene({ id: 'a', visual: { kind: 'figure', figure: 'stickPose', animate: 'wave' } }),
+          scene({ id: 'b' }),
+          scene({ id: 'c' }),
+        ],
+      }),
+    }),
+  });
+  ok('a planned animation rides through the planner',
+    moving.storyboard.scenes[0].visual.animate === 'wave' && moving.validation.ok);
+
+  let badMove = false;
+  try {
+    await planStoryboard({
+      topic: 'x', provider: 'ollama', scenes: 1,
+      fetchImpl: model({
+        answer: JSON.stringify({
+          title: 'Bad move',
+          scenes: [scene({ visual: { kind: 'page', page: 1, animate: 'walk' } })],
+        }),
+      }),
+    });
+  } catch (e) { badMove = /did not validate/.test(e.message); }
+  ok('the planner refuses an animation its visual cannot carry', badMove);
 }
 
 group('the server plans, saves, and refuses a broken plan');

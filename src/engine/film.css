@@ -104,6 +104,38 @@ body{
     0 0 0 1px rgba(26, 26, 46, .06);
 }
 
+/* ---- a photograph of a physical subject --------------------------------- */
+/* Full bleed: the photo carries the frame, the caption carries the words. */
+.photo-visual{
+  position:absolute;
+  inset:0;
+  padding:0;
+}
+.photo-visual img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+
+/* ---- on-screen credits --------------------------------------------------- */
+/* Photo scenes' licence lines accumulate here, on the film's final frame, so
+   a published video carries its attributions. The .license.json sidecar
+   beside each photo stays as the record. */
+.film-credits{
+  position:absolute;
+  right:var(--pad-x);
+  bottom:var(--pad-y);
+  max-width:70%;
+  padding:calc(var(--cap-size) * .3) calc(var(--cap-size) * .6);
+  border-radius:8px;
+  background:rgba(10, 10, 18, .68);
+  color:#fff;
+  font-size:calc(var(--cap-size) * .55);
+  line-height:1.5;
+  text-align:right;
+}
+
 /* ---- an engine drawing -------------------------------------------------- */
 /* compileFigure/compileDiagram emit width="100%"; the box below decides the
    height, and preserveAspectRatio keeps the drawing from stretching. */

@@ -151,7 +151,14 @@ with the same technique.
 - **New: `src/engine/tools/lib/free-images.mjs`** — searches Openverse
   (`https://api.openverse.org/v1/images/`, anonymous, licence-filtered to
   commercial-modification-allowed) with a Wikimedia Commons fallback. Returns
-  `{url, license, creator, sourcePage}`.
+  `{url, license, creator, sourcePage}`. Built and settled (2026-11-16): the
+  licence matcher accepts both spellings — Openverse's bare names (`by`,
+  `by-sa`, `cc0`, `pdm`) and Commons' spelled-out ones (`CC BY-SA 4.0`,
+  `Public domain`) — and refuses NC, ND and unknown terms. `ensurePhotoFile`
+  is the one entry both renderers call: cached file + sidecar → use; missing →
+  free search → download + sidecar; nothing suitable → AI generation
+  (`generateWithAi` runs gen-image with agy, then gemini) with an honest
+  sidecar; a file without its sidecar is a hard refusal, never a guess.
 - `gen-image.mjs` gains `--provider openverse`; downloads the file and writes
   a `.license.json` sidecar beside it (creator, licence, source URL). The AI
   providers remain the fallback when search returns nothing suitable.
@@ -160,6 +167,12 @@ with the same technique.
   Validation requires the file and its `.license.json` to exist at film time.
   Photos are for physical subjects only — the planner's system prompt enforces
   it, and validation warns if more than a third of scenes are photos.
+  Built and settled (2026-11-16): films render photos full bleed
+  (`object-fit:cover`), shorts likewise, and both carry the photo credits
+  element on the final frame — films' `.film-credits`, shorts' `.credits` —
+  per the owner's on-screen-credits decision. The planner prompt names the
+  photo kind with its rules (physical subjects, no text/people/logos, at most
+  one photo per three scenes).
 
 ### Zero-touch planning (phase 7)
 

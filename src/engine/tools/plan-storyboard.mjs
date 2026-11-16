@@ -51,9 +51,18 @@ Visual kinds, and what each one needs:
   - "page"      a real page from the book. "page": a page number.
   - "figure"    an engine-drawn figure. "figure": one of ${FIGURE_KINDS.join(', ')}.
   - "diagram"   an engine-drawn mechanism. "shape": one of ${DIAGRAM_KINDS.join(', ')}.
+  - "photo"     a real photograph of a physical subject. "src": a file name
+    inside photos/, like "photos/dish.jpg". "prompt": what the photo must
+    show, in one image-prompt sentence: the subject, the light, the angle,
+    the background. No text in the image, no real people, no logos, no brands.
 
 A figure or diagram is drawn from its shape alone: the video does not put invented
 labels on it. When the exact words matter, use a "page" scene instead.
+
+A photo is for a physical subject only - a dish resting, a plant beside its
+companion, a posture, a finished print. An abstract idea is a diagram, never
+a photo. Use photos sparingly: at most one for every three scenes. The video
+fetches or generates the file from your prompt; you only name and describe it.
 
 A scene may also ask to move, with "animate" on its visual:
   - "draw"   the drawing's strokes come on one after another, in order
@@ -61,7 +70,7 @@ A scene may also ask to move, with "animate" on its visual:
   - "walk" or "run"   a stick figure steps in place (stick figures only)
   - "wave"   a stick figure waves (stick figures only)
   - "tilt"   an isometric scene rocks gently (isometric figures only)
-A "title" or a "page" scene never animates. Use animation where the drawing IS
+A "title", a "page" or a "photo" never animates. Use animation where the drawing IS
 the idea, on at most a third of the scenes; a film that moves everywhere moves
 nowhere.
 

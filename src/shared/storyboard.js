@@ -36,7 +36,12 @@ export const ASPECT_IDS = Object.keys(ASPECTS);
 
 export const FPS_VALUES = [24, 25, 30];
 export const TRANSITIONS = ['cut', 'fade', 'draw'];
-export const VISUAL_KINDS = ['title', 'page', 'figure', 'diagram'];
+export const VISUAL_KINDS = ['title', 'page', 'figure', 'diagram', 'photo'];
+/* A photo lives inside the video's own folder: video/photos/<file>, named by
+   src. The file's .license.json sidecar is checked at film time, not here —
+   a plan may carry a src whose photo is fetched or generated when it films. */
+export const PHOTO_SRC = /^photos\/[^/\\]+\.(?:jpe?g|png|webp)$/i;
+export const PHOTO_EXCEEDING_SHARE = 3;   /* more than 1/3 photo scenes: warn */
 
 /* A visual may ask the film to move. The verbs are selective on purpose — a
    scene animates only when its drawing was compiled for it — and the rules
@@ -165,6 +170,7 @@ export function validateStoryboard(input, { bookPages = null } = {}) {
 
   const ids = new Set();
   let pageScenes = 0;
+  let photoScenes = 0;
 
   input.scenes.forEach((s, i) => {
     const at = `scene ${i + 1}`;
@@ -213,6 +219,12 @@ export function validateStoryboard(input, { bookPages = null } = {}) {
       else if (v.spec == null && !DIAGRAM_KINDS.includes(v.shape)) {
         errors.push(`${at} diagram needs a shape (${DIAGRAM_KINDS.join(', ')}) or a spec`);
       }
+    } else if (v.kind === 'photo') {
+      photoScenes++;
+      if (!filled(v.src) || !PHOTO_SRC.test(v.src)) {
+        errors.push(`${at} photo src must name a file inside photos/, like "photos/dish.jpg"`);
+      }
+      if (v.prompt != null && !isStr(v.prompt)) errors.push(`${at} photo prompt must be a string`);
     }
 
     if (v != null && isObj(v) && v.animate != null) {
@@ -247,6 +259,10 @@ export function validateStoryboard(input, { bookPages = null } = {}) {
 
   if (bookPages != null && pageScenes === 0) {
     warnings.push('no scene shows a page from the book. This will be a video about the idea, not the book.');
+  }
+  if (photoScenes > 0 && input.scenes.length &&
+      photoScenes * PHOTO_EXCEEDING_SHARE > input.scenes.length) {
+    warnings.push('more than a third of the scenes are photos. Photos are for physical subjects; the ideas are diagrams.');
   }
 
   return { ok: errors.length === 0, errors, warnings };

@@ -272,4 +272,63 @@ if (hasFfmpeg && hasFfprobe) {
   });
 }
 
+group('a photo scene films a real file, credited');
+
+if (hasFfmpeg && hasFfprobe) {
+  await withScratch(async () => {
+    const bookDir = path.join(ROOT, 'books', SCRATCH);
+    const photosDir = path.join(bookDir, 'video', 'photos');
+    fs.mkdirSync(photosDir, { recursive: true });
+    const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi',
+      '-i', 'color=c=teal:s=320x180', '-frames:v', '1', path.join(photosDir, 'dish.jpg')],
+      { encoding: 'utf8' });
+    ok('a test photo could be made', r.status === 0, String(r.stderr));
+    fs.writeFileSync(path.join(photosDir, 'dish.jpg.license.json'), `${JSON.stringify({
+      creator: 'Test kitchen', license: 'CC0', sourceUrl: 'https://example.com/dish',
+      source: 'openverse', query: 'a dish resting', fetchedAt: new Date().toISOString(),
+    }, null, 2)}\n`, 'utf8');
+
+    const plan = {
+      title: 'A photo test video',
+      aspect: '16:9',
+      fps: 24,
+      voice: 'auto',
+      scenes: [
+        {
+          id: 'dish', narration: 'The dish rests, photographed for real.',
+          caption: 'A physical subject.', visual: { kind: 'photo', src: 'photos/dish.jpg', prompt: 'a dish resting' },
+          holdMs: 300, transition: 'cut',
+        },
+        {
+          id: 'idea', narration: 'The diagram carries the idea itself.',
+          caption: 'The idea, drawn.', visual: { kind: 'diagram', shape: 'row' },
+          holdMs: 300, transition: 'cut',
+        },
+      ],
+    };
+    fs.writeFileSync(path.join(bookDir, 'storyboard.json'), JSON.stringify(plan, null, 2));
+
+    let photo;
+    try { photo = await makeVideo({ bookDir, silent: true, width: 320, captions: true }); }
+    catch (e) { ok('the photo video was made', false, e.message); return; }
+    ok('the photo video was made', fs.existsSync(photo.out));
+    ok('it is an mp4', fs.readFileSync(photo.out).subarray(4, 8).toString('ascii') === 'ftyp');
+    const filmText = fs.readFileSync(photo.filmHtml, 'utf8');
+    ok('the photo is full bleed', /photo-visual/.test(filmText));
+    ok('the credits ride the final frame', /film-credits/.test(filmText));
+    ok('the credit names the creator', /Test kitchen/.test(filmText) && /CC0/.test(filmText));
+    ok('no photo was fetched or generated',
+      fs.readdirSync(path.join(bookDir, 'video', 'photos')).length === 2);
+
+    /* A file without its sidecar is refused before a frame is drawn. */
+    fs.rmSync(path.join(photosDir, 'dish.jpg.license.json'));
+    fs.writeFileSync(path.join(bookDir, 'storyboard.json'), JSON.stringify(plan, null, 2));
+    let refused = '';
+    try { await makeVideo({ bookDir, silent: true, width: 320 }); }
+    catch (e) { refused = e.message; }
+    ok('a photo without its attribution is refused',
+      /sidecar/.test(refused), refused.split('\n')[0]);
+  });
+}
+
 report('VIDEO');

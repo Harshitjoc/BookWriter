@@ -47,6 +47,7 @@ const SUITES = [
   { name: 'lint', file: path.join(HERE, 'lint.test.mjs') },
   { name: 'visual', file: path.join(HERE, 'visual.test.mjs') },
   { name: 'diagram', file: path.join(HERE, 'diagram.test.mjs') },
+  { name: 'photos', file: path.join(HERE, 'photos.test.mjs') },
   { name: 'replay', file: path.join(HERE, 'replay.test.mjs') },
   { name: 'export-formats', file: path.join(HERE, 'export-formats.test.mjs') },
   { name: 'publish', file: path.join(HERE, 'publish.test.mjs') },

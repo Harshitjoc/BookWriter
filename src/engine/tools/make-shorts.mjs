@@ -21,6 +21,7 @@ import { ideateShorts } from './shorts/ideate.mjs';
 import { renderShorts } from './shorts/compose.mjs';
 import { generateClips, DEFAULT_GEN_MODEL, GEN_MODELS } from './shorts/skills.mjs';
 import { renderWithRemotion, renderWithHyperframes } from './lib/external-renderers.mjs';
+import { ensurePhotoFile } from './lib/free-images.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -188,6 +189,22 @@ const outFile = path.resolve(value('--out', path.join(outDir, `${slug}-short.mp4
 fs.writeFileSync(path.join(outDir, 'shorts-plan.json'), `${JSON.stringify(plan, null, 2)}\n`, 'utf8');
 
 const workDir = path.join(outDir, 'work');
+
+/* A photo scene shows a real photograph. Missing photos are fetched free or
+   generated inside this render click; the sidecar travels with the file and
+   the credits ride the short's final frame. */
+const photoCredits = [];
+for (const s of plan.scenes || []) {
+  if (s.visual?.kind !== 'photo') continue;
+  const { credit } = await ensurePhotoFile({
+    src: s.visual.src, prompt: s.visual.prompt,
+    photosDir: path.join(outDir, 'photos'),
+    log: (m) => log(`[shorts] ${m}`),
+  });
+  photoCredits.push(credit);
+}
+if (photoCredits.length) log(`[shorts] ${photoCredits.length} photo scene${photoCredits.length === 1 ? '' : 's'}, credited on the last frame`);
+
 const sceneText = (scene) => scene.text || scene.visual?.text || scene.caption || '';
 const renderScenes = (plan.scenes || []).map((scene) => ({
   text: sceneText(scene),
@@ -226,6 +243,7 @@ if (renderer === 'remotion') {
     sfx: !has('--no-sfx'),
     voice: value('--voice', 'auto'),
     genClips,
+    credits: photoCredits,
     log: (m) => log(`[shorts] ${m}`),
   });
 }

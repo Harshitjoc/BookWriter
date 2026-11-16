@@ -14,14 +14,19 @@
      agy     (default) The Antigravity CLI, signed into your Google account.
              No API key and no per-image charge, because it runs on the plan
              you already pay for. ~20s an image. Up to 3 reference images.
-     gemini  The Gemini image API. Needs GEMINI_API_KEY and is metered. Use it
-             when agy is not installed, or when agy's daily quota is spent.
+      gemini  The Gemini image API. Needs GEMINI_API_KEY and is metered. Use it
+              when agy is not installed, or when agy's daily quota is spent.
+      openverse  A free-licensed photograph found by search (Openverse, with
+              Wikimedia Commons as the fallback). No key, no model; the prompt
+              is a search query, and a .license.json sidecar records the
+              attribution beside the file. Nothing found? Use agy or gemini.
 
    USE
-     node src/engine/tools/gen-image.mjs --check
-     node src/engine/tools/gen-image.mjs "<prompt>" out.jpg [--aspect 3:2]
-     node src/engine/tools/gen-image.mjs --prompt-file p.txt out.jpg --ref style.jpg
-     node src/engine/tools/gen-image.mjs "<prompt>" out.png --provider gemini
+      node src/engine/tools/gen-image.mjs --check
+      node src/engine/tools/gen-image.mjs "<prompt>" out.jpg [--aspect 3:2]
+      node src/engine/tools/gen-image.mjs --prompt-file p.txt out.jpg --ref style.jpg
+      node src/engine/tools/gen-image.mjs "<prompt>" out.png --provider gemini
+      node src/engine/tools/gen-image.mjs "sourdough loaf resting" out.jpg --provider openverse
 
    PROMPT RULES (they matter more than the model)
      - NO TEXT IN THE IMAGE. Image models garble words. Your words live in the
@@ -40,6 +45,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { findFreeImage, downloadTo, writeLicenseSidecar } from './lib/free-images.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dir, '..', '..', '..');   // the repo root
@@ -317,6 +323,35 @@ async function generateGemini(prompt, out) {
   return true;
 }
 
+/* --------------------------------------------------------- openverse search
+   A free-licensed photograph of a physical subject, found instead of billed.
+   The prompt here is a search query, not an image prompt. The sidecar written
+   beside the file carries the attribution; the AI providers remain the
+   fallback when search returns nothing suitable. */
+async function generateOpenverse(query, out) {
+  const hit = await findFreeImage(query);
+  if (!hit) {
+    console.error('no free image was suitable for that query.');
+    console.error('Fall back to the AI providers: --provider agy (default) or --provider gemini.');
+    return false;
+  }
+  fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+  try {
+    await downloadTo(hit.url, out);
+  } catch (e) {
+    console.error(`could not keep the free image: ${e.message}`);
+    return false;
+  }
+  const record = writeLicenseSidecar(out, {
+    ...hit,
+    sourceUrl: hit.sourcePage,
+    fetchedAt: new Date().toISOString(),
+  });
+  console.log(`found on ${record.source}: ${record.license}, by ${record.creator}`);
+  console.log(`source: ${record.sourceUrl || 'n/a'}`);
+  return true;
+}
+
 /* ------------------------------------------------------------------- dispatch */
 if (wantCheck) {
   const ok = await checkAgy();
@@ -326,17 +361,22 @@ if (wantCheck) {
 const [prompt, out] = positional;
 if (!prompt || !out) {
   console.error('Usage: node src/engine/tools/gen-image.mjs "<prompt>" <out.jpg> [--aspect 3:2] [--ref img.jpg]');
+  console.error('       node src/engine/tools/gen-image.mjs "<search query>" <out.jpg> --provider openverse');
   console.error('       node src/engine/tools/gen-image.mjs --check');
   process.exit(1);
 }
-if (!['agy', 'gemini'].includes(opts.provider)) {
-  console.error(`Unknown provider "${opts.provider}". Use agy (default) or gemini.`);
+if (!['agy', 'gemini', 'openverse'].includes(opts.provider)) {
+  console.error(`Unknown provider "${opts.provider}". Use agy (default), gemini, or openverse.`);
   process.exit(1);
 }
 
-const ok = opts.provider === 'agy' ? await generateAgy(prompt, out) : await generateGemini(prompt, out);
+const ok = opts.provider === 'agy' ? await generateAgy(prompt, out)
+  : opts.provider === 'gemini' ? await generateGemini(prompt, out)
+  : await generateOpenverse(prompt, out);
 if (!ok) process.exit(1);
 
 const size = fs.statSync(out).size;
 console.log(`wrote ${out} (${Math.round(size / 1024)} KB)`);
-console.log('Now LOOK at it before you put it in a page. A wrong picture passes every check there is.');
+if (opts.provider !== 'openverse') {
+  console.log('Now LOOK at it before you put it in a page. A wrong picture passes every check there is.');
+}

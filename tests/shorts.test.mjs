@@ -177,4 +177,31 @@ ok('the hook frame exists', /class="scene hook\b/.test(html));
 ok('the loop frame exists', /class="scene loop-frame\b/.test(html));
 ok('the captions render', /class="caption"/.test(html));
 
+group('a photo scene shows a real photograph');
+const photoPlan = normalizeShortsPlan({
+  title: 'A photographed short',
+  aspect: '9:16',
+  scenes: [
+    {
+      id: 'dish', dur: 2000, text: 'a dish resting', caption: 'the dish',
+      visual: { kind: 'photo', src: 'photos/dish.jpg', prompt: 'a dish resting' },
+      motion: { type: 'zoom-in' },
+    },
+  ],
+});
+ok('a photo plan validates', validateShortsPlan(photoPlan).ok);
+const badPhoto = normalizeShortsPlan({
+  title: 'x',
+  scenes: [{ id: 'p', visual: { kind: 'photo', src: 'dish.jpg' } }],
+});
+ok('a photo src outside photos/ is refused', !validateShortsPlan(badPhoto).ok);
+
+const photoHtml = buildShortsHtml({
+  plan: photoPlan, size: { width: 1080, height: 1920 },
+  credits: ['Test kitchen — CC0 (dish.jpg)'],
+});
+ok('the photo is full bleed', /class="scene photo /.test(photoHtml));
+ok('the photo href climbs out of the work dir', /src="\.\.\/photos\/dish\.jpg"/.test(photoHtml));
+ok('the credits ride the last frame', /class="credits"/.test(photoHtml) && /Test kitchen/.test(photoHtml));
+
 report('shorts');

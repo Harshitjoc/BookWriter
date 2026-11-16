@@ -217,7 +217,7 @@ async function captureAnimatedFrames({ htmlFile, framesDir, size, scenes, durati
 
 export async function renderShorts({
   plan, size, workDir, outFile, silent = false, sfx = true, voice = 'auto',
-  genClips = null, log = () => {},
+  genClips = null, credits = [], log = () => {},
 }) {
   fs.rmSync(workDir, { recursive: true, force: true });
   fs.mkdirSync(workDir, { recursive: true });
@@ -271,7 +271,7 @@ export async function renderShorts({
     motionHref = path.relative(workDir, FILM_MOTION).split(path.sep).join('/')
       .split('/').map((p) => (p === '..' ? '..' : encodeURIComponent(p))).join('/');
   }
-  fs.writeFileSync(htmlFile, buildShortsHtml({ plan, size, motionHref, timings: durations }), 'utf8');
+  fs.writeFileSync(htmlFile, buildShortsHtml({ plan, size, motionHref, timings: durations, credits }), 'utf8');
 
   const frameFiles = await captureFrames({ htmlFile, framesDir, size, count: scenes.length });
   const animSteps = await captureAnimatedFrames({

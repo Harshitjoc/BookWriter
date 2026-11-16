@@ -7,7 +7,7 @@
 
 import { FIGURE_KINDS } from '../engine/tools/figures.mjs';
 import { KINDS as DIAGRAM_KINDS } from '../engine/tools/diagram.mjs';
-import { ANIMATE_KINDS, ANIM_LIMB_FIGURES, ANIM_ISO_FIGURES } from './storyboard.js';
+import { ANIMATE_KINDS, ANIM_LIMB_FIGURES, ANIM_ISO_FIGURES, PHOTO_SRC } from './storyboard.js';
 
 export const SHORTS_VERSION = 1;
 
@@ -36,6 +36,7 @@ export const SHORTS_VISUAL_KINDS = [
   'text-overlay',
   'payoff',
   'loop-frame',
+  'photo',
 ];
 
 export const SHORTS_TRANSITIONS = ['cut', 'fade', 'zoom', 'swipe', 'none'];
@@ -150,6 +151,10 @@ export function validateShortsPlan(input) {
         errors.push(`${at} a ${s.visual.kind} frame cannot carry art; only ${SHORTS_ART_FRAMES.join(', ')} can`);
       } else {
         validateShortsArt(s.visual.art, at, errors);
+      }
+    } else if (s.visual.kind === 'photo') {
+      if (!filled(s.visual.src) || !PHOTO_SRC.test(s.visual.src)) {
+        errors.push(`${at} photo src must name a file inside photos/, like "photos/dish.jpg"`);
       }
     }
   });

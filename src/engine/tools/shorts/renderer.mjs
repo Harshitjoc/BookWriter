@@ -31,7 +31,7 @@ function artSvg(art, sceneId) {
   }
 }
 
-export function buildShortsHtml({ plan, size, motionHref = null, timings = null }) {
+export function buildShortsHtml({ plan, size, motionHref = null, timings = null, credits = [] }) {
   const { width, height } = size;
   const scenes = plan.scenes || [];
 
@@ -51,9 +51,16 @@ export function buildShortsHtml({ plan, size, motionHref = null, timings = null 
     const drawing = art ? `<div class="scene-art art-visual">${artSvg(art, s.id)}</div>` : '';
     const frameAnim = art?.animate ? ` data-anim="${esc(art.animate)}" style="--scene-ms:${Number(timings?.[i] ?? s.dur) || 2000}ms"` : '';
     const sceneClass = art ? `${kind} has-art` : kind;
+    /* A photo scene shows a real photograph of a physical subject, full bleed.
+       The photos live beside the work dir, so the href climbs one level. */
+    const creditsHtml = credits.length && i === scenes.length - 1
+      ? `<div class="credits">${credits.map((c) => esc(c)).join('<br>')}</div>`
+      : '';
 
     let content;
-    if (kind === 'hook') {
+    if (kind === 'photo') {
+      content = `<div class="scene photo ${animClass}"><img class="photo-img" src="../${esc(s.visual.src || '')}" alt=""></div>`;
+    } else if (kind === 'hook') {
       content = `<div class="scene ${sceneClass} ${animClass} ${emphasis}"><div class="hook-bg"></div>${drawing}<div class="hook-kicker">watch this</div><h1 class="hook-text">${esc(text)}</h1></div>`;
     } else if (kind === 'payoff') {
       content = `<div class="scene ${sceneClass} ${animClass}"><div class="payoff-card"><div class="payoff-kicker">one idea, one page</div><h2 class="payoff-text">${esc(text)}</h2></div>${drawing}</div>`;
@@ -71,7 +78,7 @@ export function buildShortsHtml({ plan, size, motionHref = null, timings = null 
       content = `<div class="scene ${sceneClass} ${animClass}"><p class="kinetic-text">${esc(text)}</p></div>`;
     }
 
-    return `<section class="frame" data-scene="${s.id}" data-dur="${s.dur}" data-sfx="${s.sfx || ''}"${frameAnim}>${content}${caption}</section>`;
+    return `<section class="frame" data-scene="${s.id}" data-dur="${s.dur}" data-sfx="${s.sfx || ''}"${frameAnim}>${content}${caption}${creditsHtml}</section>`;
   }).join('\n');
 
   return `<!doctype html>
@@ -309,6 +316,34 @@ html, body { margin: 0; padding: 0; background: #000; font-family: Inter, system
   box-shadow: 0 18px 60px rgba(0,0,0,0.55);
 }
 .scene-art svg { display: block; width: 100%; height: 100%; }
+
+/* ---- a photograph of a physical subject ---------------------------------- */
+/* Full bleed. The photos live beside the work dir (renderShorts clears the
+   work dir on every run), so the href climbs one level out of it. */
+.scene.photo { padding: 0; }
+.photo-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---- on-screen credits ---------------------------------------------------- */
+.credits {
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  bottom: 3%;
+  z-index: 9;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: rgba(0,0,0,0.62);
+  color: #fff;
+  font-size: clamp(13px, 2vw, 20px);
+  line-height: 1.5;
+  text-align: center;
+}
 
 /* ---- scene animation ----------------------------------------------------- */
 /* The same vocabulary film.css gives the film: film-motion.js assigns the

@@ -57,6 +57,8 @@
             el.style.setProperty('--m-len', String(Math.ceil(len)));
           } catch { el.style.setProperty('--m-len', '1000'); }
         } else {
+          /* fade only: a transform here would fight the svg's own
+             transform positioning attributes */
           el.classList.add('f-step');
         }
         el.style.animationDelay = String(Math.round((i / Math.max(1, els.length)) * span));

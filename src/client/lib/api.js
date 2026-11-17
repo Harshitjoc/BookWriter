@@ -185,6 +185,16 @@ export function storyboardPlan(payload, { onLine, onStart, signal } = {}) {
   return stream('/api/storyboard/plan', { keys: loadKeys(), ...payload }, { onLine, onStart }, signal);
 }
 
+/* Zero-touch planning: the server reads the book's own board, picks the part
+ * worth filming with a deterministic pass, then asks the planner once. The
+ * plan comes back unsaved — saving stays the explicit PUT above. */
+export const autoPlanVideo = (book, payload = {}) =>
+  json('/api/video', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ book, action: 'autoplan', keys: loadKeys(), ...payload }),
+  });
+
 export const getShorts = (book, opts = {}) => {
   const params = new URLSearchParams({ book, action: opts.action || 'list' });
   if (opts.offline) params.set('offline', '1');

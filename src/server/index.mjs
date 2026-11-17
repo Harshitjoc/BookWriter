@@ -49,6 +49,7 @@ import { scanBookDir, findFacts } from '../engine/tools/lib/facts.mjs';
 import { splitSheets, readBookHtml } from '../engine/tools/lib/book-html.mjs';
 import { normalizeLang, resolveDirection } from '../engine/tools/lib/locale.mjs';
 import { planStoryboard, clampScenes } from '../engine/tools/plan-storyboard.mjs';
+import { autoPlanBook } from '../engine/tools/lib/board.mjs';
 import { validateStoryboard, estimateDurationMs } from '../shared/storyboard.js';
 import { ideateShorts } from '../engine/tools/shorts/ideate.mjs'; // eslint-disable-line no-unused-vars
 import { renderShorts } from '../engine/tools/shorts/compose.mjs'; // eslint-disable-line no-unused-vars
@@ -389,6 +390,7 @@ function toolFor(name, book, args) {
     case 'video': {
       const a = ['make-video.mjs', dir];
       if (args?.silent) a.push('--silent');
+      if (args?.auto) a.push('--auto');
       if (args?.captions === false) a.push('--no-captions');
       if (args?.sfx) a.push('--sfx');
       if (args?.width != null && args.width !== '') {
@@ -667,6 +669,57 @@ function handleStoryboardPlan(req, res) {
     } finally {
       running.delete(id);
       if (!res.writableEnded) res.end();
+    }
+  });
+}
+
+/* POST /api/video  — action "autoplan": the zero-touch planning step.
+ *
+ * Body: { book, action: 'autoplan', scenes?, provider?, model?, allowPaid?,
+ *         keys?, lang?, dir? }
+ *
+ * One deterministic read of the book's own board picks the part worth filming,
+ * then the existing storyboard planner is asked once. The plan goes back to
+ * the browser and stops there: saving stays the separate, explicit PUT, so an
+ * auto-plan can never leave a half-baked plan on disk for someone to mistake
+ * for a decision. */
+function handleVideoAutoplan(req, res) {
+  let body = '';
+  req.on('data', (d) => {
+    body += d;
+    if (body.length > 1e6) req.destroy();
+  });
+  req.on('end', async () => {
+    let args = {};
+    try { args = JSON.parse(body || '{}'); } catch { /* treat as none */ }
+    if ((args.action || 'autoplan') !== 'autoplan') {
+      return fail(res, 400, 'only action=autoplan is supported on POST /api/video');
+    }
+
+    const b = bookFiles(args.book);
+    if (!b) return fail(res, 404, `no such book: ${args.book}`);
+
+    const serverEnv = mergeEnv(process.env, args.keys);
+    try {
+      const out = await autoPlanBook({
+        bookDir: b.dir,
+        scenes: args.scenes == null || args.scenes === '' ? undefined : args.scenes,
+        provider: args.provider,
+        model: args.model,
+        allowPaid: !!args.allowPaid,
+        lang: args.lang || null,
+        dir: args.dir || null,
+        env: serverEnv,
+      });
+      return json(res, 200, {
+        book: args.book,
+        brief: out.brief,
+        pages: out.board.totals.pages,
+        storyboard: out.storyboard,
+        validation: out.validation,
+      });
+    } catch (e) {
+      return fail(res, 400, String(e.message || e));
     }
   });
 }
@@ -1116,6 +1169,7 @@ async function handleApi(req, res, url) {
   }
 
   if (p === '/api/storyboard/plan' && req.method === 'POST') return handleStoryboardPlan(req, res);
+  if (p === '/api/video' && req.method === 'POST') return handleVideoAutoplan(req, res);
 
   if (p === '/api/run' && req.method === 'POST') return handleRun(req, res, url);
 

@@ -184,6 +184,20 @@ with the same technique.
   `autoplan` returns the plan without saving; the existing save + render flow
   follows. VideoPanel gains "auto-plan from this book"; ShortsPanel gains a
   one-click "render the best idea" (`--pick 1` is already the default).
+- Built and settled (2026-11-17): step 1 lives in
+  `src/engine/tools/lib/board.mjs` and is shared by the CLI and the server.
+  `readBoard()` mirrors `/api/board` (built from the interior source, so it is
+  live while a book is still being written) and adds one short excerpt per
+  page; `autoBrief()` scores parts by drawings first, then length, then name —
+  no model call, same book always same brief, and open facts are named as
+  open ("point at that page, never state the missing number"). `--auto` plans
+  only when `storyboard.json` is absent: a plan that already exists is filmed
+  as it stands, so the flag can never overwrite a person's decision. The
+  server's `POST /api/video` autoplan answers once with JSON (brief, plan,
+  checks, page count) and writes nothing; the cockpit keeps saving as the
+  explicit PUT. Shorts already defaulted to the top idea; the panel now makes
+  that explicit with a "best idea" button that renders pick 1 without
+  touching the dropdown.
 
 ## What the builder may decide
 

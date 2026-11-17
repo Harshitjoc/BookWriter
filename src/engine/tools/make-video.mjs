@@ -53,6 +53,7 @@ import {
 import { generateClips, DEFAULT_GEN_MODEL, GEN_MODELS } from './shorts/skills.mjs';
 import { renderWithRemotion, renderWithHyperframes } from './lib/external-renderers.mjs';
 import { ensurePhotoFile } from './lib/free-images.mjs';
+import { autoPlanBook } from './lib/board.mjs';
 
 const TOOLS = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = path.resolve(TOOLS, '..');
@@ -549,7 +550,7 @@ export async function makeVideo({
 } = {}) {
   const boardPath = storyboardPath || (bookDir ? path.join(bookDir, 'storyboard.json') : null);
   if (!boardPath || !fs.existsSync(boardPath)) {
-    throw new Error(`no storyboard at ${boardPath || '(none)'}. Plan one first.`);
+    throw new Error(`no storyboard at ${boardPath || '(none)'}. Plan one first, or run with --auto.`);
   }
   const raw = readJson(boardPath);
   if (!raw) throw new Error(`${boardPath} is not valid JSON`);
@@ -822,6 +823,12 @@ function usage() {
   --renderer <id>   ffmpeg | remotion | hyperframes (default ffmpeg)
   --max-gen-seconds <n>  cost guard: skip generation over n seconds total
   --gen-model <id>  generative model (default ${DEFAULT_GEN_MODEL})
+  --auto            when the book has no storyboard.json, plan one from the
+                    book's own board and save it before filming
+  --provider <id>   the planner's provider for --auto (default: from env)
+  --model <id>      the planner's model for --auto
+  --allow-paid      let --auto use a paid planner provider
+  --lang <name>     write the auto-planned words in this language
   --json            print one JSON summary
   --help            this text`);
 }
@@ -845,6 +852,11 @@ function parseArgs(argv) {
     else if (a === '--renderer') opts.renderer = argv[++i];
     else if (a === '--max-gen-seconds') opts.maxGenSeconds = Number(argv[++i]);
     else if (a === '--gen-model') opts.genModel = argv[++i];
+    else if (a === '--auto') opts.auto = true;
+    else if (a === '--provider') opts.provider = argv[++i];
+    else if (a === '--model') opts.model = argv[++i];
+    else if (a === '--allow-paid') opts.allowPaid = true;
+    else if (a === '--lang') opts.lang = argv[++i];
     else if (a.startsWith('--')) throw new Error(`unknown option ${a}`);
     else pos.push(a);
   }
@@ -887,6 +899,7 @@ async function main() {
       storyboardPath = path.resolve(input);
       const dir = path.dirname(storyboardPath);
       if (fs.existsSync(path.join(dir, 'book.json'))) bookDir = dir;
+      if (opts.auto) throw new Error('--auto needs a book folder; a storyboard.json is already a plan');
     } else {
       const booksSlug = path.join(ROOT, 'books', input);
       const dir = fs.existsSync(booksSlug) ? booksSlug : path.resolve(input);
@@ -895,6 +908,29 @@ async function main() {
       }
       bookDir = dir;
       storyboardPath = path.join(dir, 'storyboard.json');
+    }
+
+    /* Zero-touch: a book with no plan is planned from its own board, saved,
+       then filmed. A plan that already exists is filmed as it stands — --auto
+       never overwrites a person's decision. */
+    if (opts.auto) {
+      if (fs.existsSync(storyboardPath)) {
+        if (!opts.json) console.log(`a plan already exists at ${path.relative(process.cwd(), storyboardPath)}; filming it as it stands.`);
+      } else {
+        if (!opts.json) console.log('no plan yet: auto-planning from the book\'s own board...');
+        const planned = await autoPlanBook({
+          bookDir,
+          provider: opts.provider,
+          model: opts.model,
+          allowPaid: opts.allowPaid,
+          lang: opts.lang,
+        });
+        fs.writeFileSync(storyboardPath, JSON.stringify(planned.storyboard, null, 2) + '\n', 'utf8');
+        if (!opts.json) {
+          console.log(`auto-plan: "${planned.storyboard.title}", ${planned.storyboard.scenes.length} scenes, from "${planned.brief.topic}"`);
+          for (const w of planned.validation.warnings || []) console.log(`warning: ${w}`);
+        }
+      }
     }
 
     const result = await makeVideo({

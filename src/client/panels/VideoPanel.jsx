@@ -46,6 +46,10 @@ export default function VideoPanel({ book, onStoryboard }) {
   const [error, setError] = useState('');
   const [out, setOut] = useState(null);
 
+  const [auto, setAuto] = useState(null);
+  const [planBusy, setPlanBusy] = useState(false);
+  const [planError, setPlanError] = useState('');
+
   const abort = useRef(null);
 
   useEffect(() => {
@@ -74,6 +78,41 @@ export default function VideoPanel({ book, onStoryboard }) {
     if (runId) await api.cancelRun(runId).catch(() => {});
     abort.current?.abort();
     setBusy(false);
+  };
+
+  /* Zero-touch: the server picks the part worth filming from the book's own
+     board, then asks the planner once. The plan is not saved until a person
+     presses save — the same rule as the storyboard panel. */
+  const autoPlan = async () => {
+    if (planBusy || !book) return;
+    setPlanBusy(true);
+    setPlanError('');
+    setAuto(null);
+    try {
+      setAuto(await api.autoPlanVideo(book));
+    } catch (e) {
+      setPlanError(e.message);
+    } finally {
+      setPlanBusy(false);
+    }
+  };
+
+  const saveAuto = async () => {
+    if (!auto || planBusy) return;
+    setPlanBusy(true);
+    setPlanError('');
+    try {
+      await api.saveStoryboard(book, auto.storyboard);
+      const saved = await api.getStoryboard(book);
+      setBoard(saved?.storyboard || null);
+      setValidation(saved?.validation || null);
+      setPages(saved?.pages ?? null);
+      setAuto(null);
+    } catch (e) {
+      setPlanError(e.message);
+    } finally {
+      setPlanBusy(false);
+    }
   };
 
   const film = async () => {
@@ -125,14 +164,45 @@ export default function VideoPanel({ book, onStoryboard }) {
       {!board && !loadError ? (
         <div className="draft-report">
           <span className="lbl">NO PLAN YET</span>
-          <p className="dim">A film needs a storyboard. Plan one, read it, and save it first.</p>
-          {onStoryboard ? (
-            <div className="draft-actions">
-              <button className="mini primary" onClick={onStoryboard}>open storyboard</button>
-            </div>
-          ) : null}
+          <p className="dim">
+            A film needs a storyboard. Let the cockpit pick the part of this book worth filming,
+            or write the plan yourself and read it first.
+          </p>
+          <div className="draft-actions">
+            <button className="mini primary" onClick={autoPlan} disabled={planBusy || !book}>
+              {planBusy ? 'planning...' : 'auto-plan from this book'}
+            </button>
+            {onStoryboard ? <button className="mini" onClick={onStoryboard} disabled={planBusy}>write my own</button> : null}
+          </div>
         </div>
       ) : null}
+
+      {auto ? (
+        <div className="draft-report">
+          <span className="lbl">AUTO-PLAN — NOT SAVED</span>
+          <p><strong>{auto.storyboard.title}</strong></p>
+          <p className="dim">
+            {auto.storyboard.scenes.length} scenes from &ldquo;{auto.brief.topic}&rdquo;
+            {auto.pages ? `, ${auto.pages} book page${auto.pages === 1 ? '' : 's'}` : ''}
+          </p>
+          {auto.validation?.errors?.length ? (
+            <p className="bad">{auto.validation.errors.join(' ')}</p>
+          ) : <p className="ok">the draft plan validates; saving it makes it the film plan</p>}
+          {(auto.validation?.warnings || []).map((w) => <p key={w} className="warn">{w}</p>)}
+          <div className="draft-actions">
+            <button
+              className="mini primary"
+              onClick={saveAuto}
+              disabled={planBusy || !!auto.validation?.errors?.length}
+            >
+              save plan
+            </button>
+            <button className="mini" onClick={() => setAuto(null)} disabled={planBusy}>discard</button>
+          </div>
+        </div>
+      ) : null}
+
+      {planError ? <p className="alert" role="alert">{planError}</p> : null}
 
       {board ? (
         <>

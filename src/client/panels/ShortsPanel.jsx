@@ -72,14 +72,14 @@ export default function ShortsPanel({ book }) {
     return () => { live = false; };
   }, [book, offline]);
 
-  const render = async () => {
+  const render = async (which = pick) => {
     if (!book) return;
     setBusy(true);
     setError('');
     setOut(null);
     try {
       const res = await api.renderShorts(book, {
-        pick,
+        pick: which,
         trend: trendText.trim() || undefined,
         width: width ? Number(width) : undefined,
         silent: !voice,
@@ -172,7 +172,9 @@ export default function ShortsPanel({ book }) {
       <div className="draft-actions">
         <button className="mini" onClick={load} disabled={busy}>refresh ideas</button>
         <button className="mini" onClick={loadTrends} disabled={busy}>refresh trends</button>
-        <button className="mini primary" onClick={render} disabled={busy || !book}>{busy ? 'rendering...' : 'render short'}</button>
+        {/* The top idea is the panel's own pick: one click, no dropdown. */}
+        <button className="mini primary" onClick={() => render(1)} disabled={busy || !book}>{busy ? 'rendering...' : 'best idea'}</button>
+        <button className="mini" onClick={() => render()} disabled={busy || !book}>render selected</button>
       </div>
 
       {out ? (

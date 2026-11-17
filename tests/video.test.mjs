@@ -13,7 +13,7 @@ import { ok, group, report, withScratch, ROOT, SCRATCH } from './harness.mjs';
 import {
   videoSize, titleSize, withoutLabels, sceneTiming, srtTime, buildSrt,
   visualMarkup, buildFilmHtml, writeWhooshWav, readWavDurationMs,
-  makeVideo, LEAD_MS,
+  makeVideo, sceneFfmpegArgs, LEAD_MS,
 } from '../src/engine/tools/make-video.mjs';
 import { compileFigure, exampleSpec as figureExample, FIGURE_KINDS } from '../src/engine/tools/figures.mjs';
 import { compileDiagram, exampleSpec as diagramExample, KINDS as DIAGRAM_KINDS } from '../src/engine/tools/diagram.mjs';
@@ -70,6 +70,42 @@ ok('no scene is shorter than the minimum', tiny.sceneMs >= 1200, String(tiny.sce
 const silent = sceneTiming(scene({ transition: 'fade', narration: 'one two three four five six seven eight nine ten' }), { silent: true });
 ok('silent pacing comes from the word count', silent.sceneMs === 400 + 600 + 4000, String(silent.sceneMs));
 ok('a missing hold gets the default', sceneTiming(scene({ holdMs: undefined }), { narrationMs: 1000 }).holdMs === 600);
+
+group('a voiced scene addresses the right ffmpeg inputs');
+{
+  const base = {
+    frame: 'f01.png', out: 's01.mp4', size: { width: 320, height: 180 }, fps: 30,
+    timing: { leadMs: LEAD_MS, sceneMs: 4000 }, transition: 'fade',
+    paper: '#FAFAFC', audio: 's01.wav',
+  };
+  const graphOf = (opts) => {
+    const args = sceneFfmpegArgs({ ...base, ...opts });
+    return { args, graph: args[args.indexOf('-filter_complex') + 1] };
+  };
+
+  const still = graphOf({});
+  ok('the frame is input 0', /\[0:v\]scale/.test(still.graph));
+  ok('the narration is input 1, not the frame', /\[1:a\]aresample/.test(still.graph) && !/\[0:a\]/.test(still.graph));
+  ok('the frame really comes before the wav on the command line',
+    still.args.indexOf('f01.png') < still.args.indexOf('s01.wav'));
+
+  const fx = graphOf({ sfx: 'whoosh.wav' });
+  ok('the sound effect is input 2', /\[2:a\]aresample/.test(fx.graph));
+  ok('the narration stays input 1 beside it', /\[1:a\]aresample/.test(fx.graph));
+
+  const draw = graphOf({ transition: 'draw' });
+  ok('a draw-on colour plate takes input 1', /\[1:v\]scale/.test(draw.graph));
+  ok('the narration moves after it, to input 2', /\[2:a\]aresample/.test(draw.graph));
+
+  const animated = graphOf({ steps: 12 });
+  ok('a numbered png sequence keeps the same input order',
+    /\[0:v\]scale/.test(animated.graph) && /\[1:a\]aresample/.test(animated.graph));
+  ok('a numbered sequence is read at its capture rate',
+    animated.args.includes('-framerate') && animated.args.includes('12'));
+
+  const quiet = graphOf({ audio: null });
+  ok('a silent scene maps no audio at all', !/\[\d+:a\]/.test(quiet.graph) && quiet.args.includes('-an'));
+}
 
 group('captions are timecode, not prose');
 ok('zero is a legal timecode', srtTime(0) === '00:00:00,000', srtTime(0));

@@ -339,8 +339,11 @@ function runFfmpeg(args, { ffmpeg = 'ffmpeg' } = {}) {
   return r;
 }
 
-function encodeScene({
-  frame, out, size, fps, timing, transition, paper, audio, sfx, fadeOut, ffmpeg,
+/** The ffmpeg command for one scene. Exported so the input numbering can be
+ *  checked without running a render: a narration on `[0:a]` is an image with
+ *  no audio stream, and the whole film dies with a filtergraph error. */
+export function sceneFfmpegArgs({
+  frame, out, size, fps, timing, transition, paper, audio, sfx, fadeOut,
   genClip, steps = 0, sampleHz = ANIM_SAMPLE_HZ,
 }) {
   const w = size.width;
@@ -380,18 +383,19 @@ function encodeScene({
     if (audio) args.push('-c:a', 'aac', '-b:a', '128k', '-ar', String(SAMPLE_RATE), '-ac', '1');
     else args.push('-an');
     args.push('-movflags', '+faststart', out);
-    return runFfmpeg(args, { ffmpeg });
+    return args;
   }
 
   /* An animated scene arrives as a numbered png sequence played at its own
      capture rate; a still scene is one png held for the whole take. Both go
      through the same graph below. */
-  if (steps > 1) {
-    args.push('-framerate', String(sampleHz), '-start_number', '0', '-i', frame);
-  } else {
-    args.push('-loop', '1', '-framerate', String(fps), '-t', sec(timing.sceneMs), '-i', frame);
-  }
-  const still = 0;
+  /* The frame is input 0 and MUST go through addInput: the narration (and the
+     draw-on colour plate, and the sfx) take their indices from the same
+     counter. Counting the frame by hand shifted every audio index down by one
+     and made the filtergraph read [0:a] from a still image. */
+  const still = steps > 1
+    ? addInput(['-framerate', String(sampleHz), '-start_number', '0', '-i', frame])
+    : addInput(['-loop', '1', '-framerate', String(fps), '-t', sec(timing.sceneMs), '-i', frame]);
   const base = transition === 'draw'
     ? addInput(['-f', 'lavfi', '-t', sec(timing.leadMs), '-i', `color=c=0x${hex}:s=${w}x${h}:r=${fps}`])
     : null;
@@ -440,7 +444,11 @@ function encodeScene({
   if (a) args.push('-c:a', 'aac', '-b:a', '128k', '-ar', String(SAMPLE_RATE), '-ac', '1');
   else args.push('-an');
   args.push('-movflags', '+faststart', out);
-  return runFfmpeg(args, { ffmpeg });
+  return args;
+}
+
+function encodeScene(opts) {
+  return runFfmpeg(sceneFfmpegArgs(opts), { ffmpeg: opts.ffmpeg });
 }
 
 /* ---- the book ----------------------------------------------------------- */

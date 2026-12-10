@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ok, group, report, cli } from './harness.mjs';
+import { ok, group, report, cli, safeRm, writeFileRetry } from './harness.mjs';
 
 const dir = path.join(os.tmpdir(), 'paper-visual-test');
 const file = path.join(dir, 'v.html');
@@ -21,9 +21,9 @@ const html = (colour) => `<!doctype html><html><head><meta charset="utf-8"><styl
 <p style="color:#111;font-size:16px">A paragraph, dark on white, long enough to look like real text on the page.</p>
 </section></body></html>`;
 
-fs.rmSync(dir, { recursive: true, force: true });
+safeRm(dir, { recursive: true, force: true });
 fs.mkdirSync(dir, { recursive: true });
-fs.writeFileSync(file, html('#111111'), 'utf8');
+writeFileRetry(file, html('#111111'), 'utf8');
 
 try {
   group('approve, then verify, then catch a change');
@@ -37,7 +37,7 @@ try {
   ok('an unchanged page passes', same.code === 0 && sj.ready === true, JSON.stringify(sj));
   ok('and its page list is stable', sj.pages === 1 && sj.changed.length === 0);
 
-  fs.writeFileSync(file, html('#cc0000'), 'utf8');
+  writeFileRetry(file, html('#cc0000'), 'utf8');
   const moved = cli('visual.mjs', file, '--json');
   const mj = JSON.parse(moved.stdout);
   ok('a changed pixel fails the gate', moved.code === 1 && mj.ready === false, JSON.stringify(mj));
@@ -48,11 +48,11 @@ try {
   ok('re-approving clears it', fixed.code === 0 && cli('visual.mjs', file).code === 0);
 
   group('no snapshots is a refusal, not a pass');
-  fs.rmSync(snaps, { recursive: true, force: true });
+  safeRm(snaps, { recursive: true, force: true });
   const none = cli('visual.mjs', file, '--json');
   ok('a book with no snapshots fails', none.code === 1 && JSON.parse(none.stdout).error === 'no snapshots yet');
 } finally {
-  fs.rmSync(dir, { recursive: true, force: true });
+  safeRm(dir, { recursive: true, force: true });
 }
 
 report('visual');

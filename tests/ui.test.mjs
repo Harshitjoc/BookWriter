@@ -8,7 +8,7 @@
    ReferenceError shipped in Preview.jsx and survived. Do not delete a test
    without replacing it.
    ========================================================================== */
-import { group, ok, report, withServer, withScratch, cleanStale, fakeModel, ROOT } from './harness.mjs';
+import { group, ok, report, withServer, withScratch, cleanStale, fakeModel, safeRm, writeFileRetry, ROOT } from './harness.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -128,7 +128,7 @@ await withServer(async (base) => {
       const frame = () => page.frameLocator('.col-preview iframe');
       await frame().locator('.sheet').first().waitFor({ timeout: 20000 });
       const sheets = await frame().locator('.sheet').count();
-      ok('every sheet rendered in the preview', sheets === 6, `${sheets} sheets`);
+      ok('every sheet rendered in the preview', sheets === 7, `${sheets} sheets`);
       const desk = await frame().locator('body').evaluate((b) => getComputedStyle(b).backgroundColor);
       ok('the engine stylesheet applied (dark desk, not unstyled)', desk !== 'rgba(0, 0, 0, 0)' && desk !== '', desk);
       const title = await frame().locator('.sheet.bb .title, .sheet.bb h1.title').first().textContent();
@@ -185,7 +185,7 @@ await withServer(async (base) => {
       await page.waitForSelector('.verdict', { timeout: 30000 });
       ok('check shows a verdict', (await page.locator('.verdict').textContent() || '').includes('All pages fit'));
       const rows = await page.locator('.check table.rows tbody tr').count();
-      ok('one row per sheet', rows === 6, `${rows} rows`);
+      ok('one row per sheet', rows === 7, `${rows} rows`);
       ok('a check row can be reached from the keyboard',
         (await page.locator('.check table.rows tbody tr').first().getAttribute('tabindex')) === '0');
       const overs = await page.locator('.check table.rows tbody tr td.num').allTextContents();
@@ -211,7 +211,7 @@ await withServer(async (base) => {
       await runStep('shot');
       await page.waitForSelector('.thumbs .thumb img', { timeout: 30000 });
       const thumbs = await page.locator('.thumbs .thumb img').count();
-      ok('the gallery lists one thumbnail per sheet', thumbs === 6, `${thumbs} thumbs`);
+      ok('the gallery lists one thumbnail per sheet', thumbs === 7, `${thumbs} thumbs`);
       const loaded = await page.locator('.thumbs .thumb img').first()
         .evaluate((el) => el.complete && el.naturalWidth > 0);
       ok('the first thumbnail actually loads', loaded);
@@ -428,7 +428,7 @@ await withServer(async (base) => {
         .map((t) => t.replace(/\s+/g, ' ').trim()).join('\n');
       ok('the open fact is flagged, not hidden', /1\s*open facts/.test(dash), dash);
       ok('the page not in book.json is counted', /1\s*pages not in book\.json/.test(dash), dash);
-      ok('the listed count shows pages in the book', /1\s*\/\s*2\s*pages in the book/.test(dash), dash);
+      ok('the listed count shows pages in the book', /2\s*\/\s*3\s*pages in the book/.test(dash), dash);
       ok('the parts table is rendered',
         await page.locator('.dash-parts tbody tr').count() >= 1);
       const artifacts = (await page.locator('.dash-artifacts').textContent()) || '';
@@ -504,7 +504,7 @@ await withServer(async (base) => {
       group('the video panel films a saved plan');
       /* Seeded directly on disk: the planner is tested in storyboard.test, and
          the film panel's job is to consume a saved plan, not to write one. */
-      fs.writeFileSync(path.join(ROOT, 'books', 'uitest', 'storyboard.json'),
+      writeFileRetry(path.join(ROOT, 'books', 'uitest', 'storyboard.json'),
         JSON.stringify({
           title: 'A short test film',
           aspect: '16:9', fps: 30, voice: 'auto', music: 'none',
@@ -698,7 +698,7 @@ await withServer(async (base) => {
       /* Belt and braces: the scratch cleaner only knows about `uitest`, so make
          sure the two books these tests made are gone whatever happened above. */
       for (const leftover of ['uitest-del', 'uitest-ui']) {
-        fs.rmSync(path.join(ROOT, 'books', leftover), { recursive: true, force: true });
+        safeRm(path.join(ROOT, 'books', leftover), { recursive: true, force: true });
       }
 
       group('the new-book picker copies the template you choose');
@@ -732,7 +732,7 @@ await withServer(async (base) => {
          a folder that is gone (a 404 there would trip the closing assertion). */
       await page.locator('.top-mid select').first().selectOption('starter');
       await page.waitForTimeout(400);
-      fs.rmSync(path.join(ROOT, 'books', 'uitest-cook'), { recursive: true, force: true });
+      safeRm(path.join(ROOT, 'books', 'uitest-cook'), { recursive: true, force: true });
 
       group('the from-source panel offers a page pack, a count and pasted text');
       await pickTab('from source');

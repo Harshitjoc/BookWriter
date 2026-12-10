@@ -47,7 +47,7 @@ ok('a page that is followed by other pages yields ONE page, not all of them', ((
 ok('and the extra pages are reported rather than thrown away quietly', (() => {
   /* countSections is what notices a model that sent the whole chapter. */
   return countSections(sectionOf(GOOD)) === 1
-      && countSections(GOOD + GOOD) === 2
+      && countSections(sectionOf(GOOD) + sectionOf(GOOD)) === 2
       && countSections('no pages here') === 0;
 })());
 ok('an answer with no section in it yields nothing, not a fragment',

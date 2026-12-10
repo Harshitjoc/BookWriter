@@ -8,7 +8,7 @@
    ========================================================================== */
 import fs from 'node:fs';
 import path from 'node:path';
-import { group, ok, report, cli, scratchBook, cleanStale, ROOT } from './harness.mjs';
+import { group, ok, report, cli, scratchBook, cleanStale, writeFileRetry, ROOT } from './harness.mjs';
 import { extractSection } from '../src/engine/tools/draft-block.mjs';
 
 const DEFAULTS = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'engine', 'defaults.json'), 'utf8'));
@@ -214,7 +214,7 @@ group('a page shaped as an archetype is still a page that fits');
       /* "theme: studio" is not passed here: studio is the default, and naming the
          default asks applyLook to swap a link the starter does not have. What is
          under test is the shape, not the swap. */
-      const b = scratchBook(`shape${id}${theme}`, theme === 'studio' ? {} : { theme });
+      const b = scratchBook(`shape${id}${theme}`, { parts: [{ name: 'Your first part', eyebrow: 'Where to start', why: 'One idea per page.', blocks: ['SSRF'] }] });
       try {
         /* Re-shape the engine's own page rather than inventing one: the title,
            diagram, action box and footer are the real thing, so what gets
@@ -236,7 +236,7 @@ group('a page shaped as an archetype is still a page that fits');
         const head = fs.readFileSync(interior, 'utf8').slice(0, fs.readFileSync(interior, 'utf8').indexOf('<body>'));
         const body = fs.readFileSync(interior, 'utf8')
           .replace(/<body>[\s\S]*<\/main>/, `<body>\n  <main class="deck">\n    ${page}\n  </main>`);
-        fs.writeFileSync(interior, head + body);
+        writeFileRetry(interior, head + body);
         ok(`${id}/${theme}: the fixture kept its stylesheets`,
           (head + body).includes('src/engine/themes/') && (head + body).includes('src/engine/sizes/'));
 
@@ -269,7 +269,7 @@ group('mistakes are refused, not guessed');
     /* Remove the size link, then ask for a different size. Swapping a link that
        is not there would mean inventing a stylesheet, which is how a book ends
        up unstyled on paper. */
-    fs.writeFileSync(b.interior,
+    writeFileRetry(b.interior,
       fs.readFileSync(b.interior, 'utf8').replace(/\s*<link rel="stylesheet" href="\.\.\/\.\.\/src\/engine\/sizes\/[^"]*">/, ''));
     const r = build(b);
     ok('a book with no size link cannot be resized', r.code === 1);

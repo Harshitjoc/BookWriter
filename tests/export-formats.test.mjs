@@ -9,7 +9,7 @@
    ========================================================================== */
 import fs from 'node:fs';
 import path from 'node:path';
-import { ok, group, report, cli, scratchBook } from './harness.mjs';
+import { ok, group, report, cli, scratchBook, writeFileRetry } from './harness.mjs';
 import { zipStore, unzipStore } from '../src/engine/tools/lib/zip.mjs';
 import { splitSheets } from '../src/engine/tools/lib/book-html.mjs';
 
@@ -23,12 +23,12 @@ const PNG = Buffer.from(
 /* Drop an image into the book and reference it, so image inlining is exercised. */
 const imgDir = path.join(b.dir, 'images');
 fs.mkdirSync(imgDir, { recursive: true });
-fs.writeFileSync(path.join(imgDir, 'test.png'), PNG);
+writeFileRetry(path.join(imgDir, 'test.png'), PNG);
 let interior = fs.readFileSync(b.interior, 'utf8');
 interior = interior.replace(
   /(<div class="explain">)/,
   '<figure class="photo"><img src="images/test.png" alt="a single pixel"></figure>\n      $1');
-fs.writeFileSync(b.interior, interior);
+writeFileRetry(b.interior, interior);
 
 const built = cli('build-book.mjs', 'books/uitest');
 ok('the scratch book builds', built.code === 0, built.stderr.slice(0, 120));

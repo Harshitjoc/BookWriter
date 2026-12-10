@@ -13,6 +13,9 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROVIDERS } from '../src/engine/tools/llm.mjs';
+import { writeFileRetry } from '../src/engine/tools/lib/write-file.mjs';
+
+export { writeFileRetry };
 
 export const __dir = path.dirname(fileURLToPath(import.meta.url));
 export const UI_ROOT = path.resolve(__dir, '..');   // the repo root, which Vite serves
@@ -20,6 +23,13 @@ export const ROOT = path.resolve(__dir, '..');      // the repo root
 /* Slugs must match the server's ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$, so these
    start with a letter. An underscore-prefixed name is silently ignored. */
 export const SCRATCH = 'uitest';
+
+/* Windows can hold a brief lock on a just-written file (Defender, the search
+   indexer), so a plain rmSync throws EPERM/EBUSY right after a build. Retry a
+   few times before giving up; this is a no-op on platforms that never lock. */
+export function safeRm(target) {
+  fs.rmSync(target, { recursive: true, force: true, maxRetries: 30, retryDelay: 200 });
+}
 
 let passed = 0;
 const failures = [];
@@ -112,11 +122,11 @@ export async function withServer(fn, extraEnv = {}) {
  *  underscore-prefixed names, which the slug validator used to let through. */
 export function cleanStale(...slugs) {
   const books = path.join(ROOT, 'books');
-  for (const s of slugs) fs.rmSync(path.join(books, s), { recursive: true, force: true });
+  for (const s of slugs) safeRm(path.join(books, s), { recursive: true, force: true });
   try {
     for (const e of fs.readdirSync(books, { withFileTypes: true })) {
       if (e.isDirectory() && /^_ui|^ui(test|custom|new)$/.test(e.name)) {
-        fs.rmSync(path.join(books, e.name), { recursive: true, force: true });
+        safeRm(path.join(books, e.name), { recursive: true, force: true });
       }
     }
   } catch { /* no books dir */ }
@@ -138,13 +148,13 @@ export async function withScratch(fn) {
    into a scratch book makes the format tests see yesterday's output. */
 function stripGenerated(dir) {
   for (const f of ['book.html', 'book.pdf', 'book-free.html', 'book-free.pdf', 'storyboard.json']) {
-    fs.rmSync(path.join(dir, f), { force: true });
+    safeRm(path.join(dir, f), { force: true });
   }
   for (const d of ['video', 'shorts']) {
-    fs.rmSync(path.join(dir, d), { recursive: true, force: true });
+    safeRm(path.join(dir, d), { recursive: true, force: true });
   }
   for (const f of fs.readdirSync(dir)) {
-    if (/^page\d+\.png$/.test(f)) fs.rmSync(path.join(dir, f), { force: true });
+    if (/^page\d+\.png$/.test(f)) safeRm(path.join(dir, f), { force: true });
   }
 }
 
@@ -152,7 +162,7 @@ function stripGenerated(dir) {
 export function makeScratch() {
   const from = path.join(ROOT, 'books', 'starter');
   const to = path.join(ROOT, 'books', SCRATCH);
-  fs.rmSync(to, { recursive: true, force: true });
+  safeRm(to, { recursive: true, force: true });
   fs.cpSync(from, to, { recursive: true });
   stripGenerated(to);
   const stale = path.join(to, 'starter.html');
@@ -161,7 +171,7 @@ export function makeScratch() {
 }
 
 export function dropScratch() {
-  fs.rmSync(path.join(ROOT, 'books', SCRATCH), { recursive: true, force: true });
+  safeRm(path.join(ROOT, 'books', SCRATCH), { recursive: true, force: true });
 }
 
 /** Read an SSE POST to /api/run into {code, lines, result}. */
@@ -261,7 +271,7 @@ export function cli(script, ...args) {
  *  their own throwaway book. */
 export function scratchBook(slug, patch = {}) {
   const to = path.join(ROOT, 'books', slug);
-  fs.rmSync(to, { recursive: true, force: true });
+  safeRm(to, { recursive: true, force: true });
   fs.cpSync(path.join(ROOT, 'books', 'starter'), to, { recursive: true });
   stripGenerated(to);
   /* The interior is named after the slug, so rename it to match. */
@@ -272,14 +282,14 @@ export function scratchBook(slug, patch = {}) {
     const jp = path.join(to, 'book.json');
     const json = JSON.parse(fs.readFileSync(jp, 'utf8'));
     Object.assign(json, patch);
-    fs.writeFileSync(jp, JSON.stringify(json, null, 2) + '\n');
+    writeFileRetry(jp, JSON.stringify(json, null, 2) + '\n');
   }
   return {
     dir: to,
     slug,
     interior: path.join(to, `${slug}.html`),
     json: () => JSON.parse(fs.readFileSync(path.join(to, 'book.json'), 'utf8')),
-    drop: () => fs.rmSync(to, { recursive: true, force: true }),
+    drop: () => safeRm(to, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
   };
 }
 

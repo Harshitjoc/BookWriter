@@ -8,8 +8,9 @@
    ========================================================================== */
 import fs from 'node:fs';
 import path from 'node:path';
-import { ok, group, report, cli, scratchBook } from './harness.mjs';
+import { ok, group, report, cli, scratchBook, safeRm } from './harness.mjs';
 import { findFacts, scanBook } from '../src/engine/tools/lib/facts.mjs';
+import { writeFileRetry } from '../src/engine/tools/lib/write-file.mjs';
 
 /* ---------------------------------------------------------------- ledger */
 group('the fact ledger finds and attributes markers');
@@ -30,7 +31,7 @@ const b = scratchBook('uitest');
 const marker = '[FACT NEEDED: the exact figure from the RFC]';
 let interior = fs.readFileSync(b.interior, 'utf8');
 interior = interior.replace(/(<h2 class="sr">[\s\S]*?)<\/h2>/, `$1 ${marker}</h2>`);
-fs.writeFileSync(b.interior, interior);
+writeFileRetry(b.interior, interior);
 
 group('the open fact is attributed to its page');
 {
@@ -57,7 +58,7 @@ group('facts.mjs reports the open question');
 
 group('publish refuses while the fact is open');
 {
-  fs.rmSync(path.join(b.dir, 'book.pdf'), { force: true });
+  safeRm(path.join(b.dir, 'book.pdf'), { force: true });
   const r = cli('publish.mjs', 'books/uitest', '--formats', 'pdf,epub,web');
   ok('publish exits 1', r.code === 1, String(r.code));
   ok('it says the book has an open fact', /open fact/i.test(r.stderr), r.stderr.slice(0, 120));
@@ -71,7 +72,7 @@ group('publish refuses while the fact is open');
 
 group('resolving the fact opens the gate');
 {
-  fs.writeFileSync(b.interior, fs.readFileSync(b.interior, 'utf8').replace(marker, 'section 3.4'));
+  writeFileRetry(b.interior, fs.readFileSync(b.interior, 'utf8').replace(marker, 'section 3.4'));
   const r = cli('facts.mjs', 'books/uitest');
   ok('facts.mjs is now happy', r.code === 0 && /no open facts/.test(r.stdout));
 

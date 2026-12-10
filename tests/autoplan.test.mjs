@@ -8,7 +8,7 @@
    ========================================================================== */
 import fs from 'node:fs';
 import path from 'node:path';
-import { group, ok, report, withServer, withScratch, fakeModel, ROOT } from './harness.mjs';
+import { group, ok, report, withServer, withScratch, fakeModel, safeRm, ROOT } from './harness.mjs';
 import { readBoard, autoBrief, autoPlanBook } from '../src/engine/tools/lib/board.mjs';
 
 const stubModel = ({ answer = null } = {}) => async (_url, opts) => {
@@ -188,7 +188,7 @@ group('the film tool says how to get a plan');
   try {
     await makeVideo({ bookDir: empty, log: () => {} });
   } catch (e) { message = e.message; }
-  finally { fs.rmSync(empty, { recursive: true, force: true }); }
+  finally { safeRm(empty, { recursive: true, force: true }); }
   ok('a book with no plan fails before drawing', /no storyboard/.test(message), message);
   ok('the failure offers the zero-touch path', /--auto/.test(message), message);
 }

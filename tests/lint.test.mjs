@@ -8,10 +8,9 @@
 
    The page is written to the OS temp folder, never into books/.
    ========================================================================== */
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ok, group, report, cli } from './harness.mjs';
+import { ok, group, report, cli, safeRm, writeFileRetry } from './harness.mjs';
 import { launch, open } from '../src/engine/tools/lib/render.mjs';
 import { lintBook } from '../src/engine/tools/lib/lint.mjs';
 
@@ -42,7 +41,7 @@ const CLEAN = HTML(`
 
 const tmp = (name, html) => {
   const p = path.join(os.tmpdir(), name);
-  fs.writeFileSync(p, html, 'utf8');
+  writeFileRetry(p, html, 'utf8');
   return p;
 };
 
@@ -71,8 +70,8 @@ try {
     [...good.rules].join(','));
 } finally {
   await browser.close();
-  fs.rmSync(path.join(os.tmpdir(), 'paper-lint-bad.html'), { force: true });
-  fs.rmSync(path.join(os.tmpdir(), 'paper-lint-good.html'), { force: true });
+  safeRm(path.join(os.tmpdir(), 'paper-lint-bad.html'), { force: true });
+  safeRm(path.join(os.tmpdir(), 'paper-lint-good.html'), { force: true });
 }
 
 group('the CLI surface');

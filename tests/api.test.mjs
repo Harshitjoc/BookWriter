@@ -8,7 +8,7 @@ import path from 'node:path';
 /* No dotenv here on purpose: the harness boots the server hermetically
    (PROOFPRESS_NO_DOTENV + provider keys stripped), so the suite must not
    depend on a developer's .env to behave the same way the server does. */
-import { group, ok, report, withServer, runTool, withScratch, cleanStale, readSSE, fakeModel, ROOT } from './harness.mjs';
+import { group, ok, report, withServer, runTool, withScratch, cleanStale, readSSE, fakeModel, safeRm, writeFileRetry, ROOT } from './harness.mjs';
 
 /* A crashed run must not leak a scratch book into the next run's listing. */
 cleanStale();
@@ -27,9 +27,9 @@ await withServer(async (base) => {
      cfg.files[1].name, a key that does not exist, so the editor tab and the
      listing disagreed and the file 404'd. */
   const custom = path.join(ROOT, 'books', 'uicustom');
-  fs.rmSync(custom, { recursive: true, force: true });
+  safeRm(custom, { recursive: true, force: true });
   fs.cpSync(path.join(ROOT, 'books', 'starter'), custom, { recursive: true });
-  fs.writeFileSync(path.join(custom, 'book.json'),
+  writeFileRetry(path.join(custom, 'book.json'),
     JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(custom, 'book.json'), 'utf8')), interior: 'pages.html' }, null, 2));
   fs.renameSync(path.join(custom, 'starter.html'), path.join(custom, 'pages.html'));
 
@@ -48,7 +48,7 @@ await withServer(async (base) => {
 
   const built = await runTool(base, 'build', 'uicustom');
   ok('a book with a custom interior still builds', built.code === 0, built.lines[0] || '');
-  fs.rmSync(custom, { recursive: true, force: true });
+  safeRm(custom, { recursive: true, force: true });
 
   group('safety rails');
   const noKey = await fetch(`${base}/api/file?book=../..&name=package.json`);
@@ -85,7 +85,7 @@ await withServer(async (base) => {
   ok('a brand new book builds and passes check',
     b.code === 0 && c.code === 0 && c.result?.ready === true,
     `${b.result?.pages ?? b.lines[0]} pages, ready=${c.result?.ready}`);
-  fs.rmSync(dir, { recursive: true, force: true });
+  safeRm(dir, { recursive: true, force: true });
 
   group('the full loop over SSE');
   /* withScratch, not makeScratch/dropScratch: this removes books/uitest even if
@@ -164,7 +164,7 @@ await withServer(async (base) => {
     freeCheck.result.pages < (await runTool(base, 'check', 'showcase')).result.pages,
     `${freeCheck.result.pages} < 17`);
   for (const f of ['book-free.html', 'book-free.pdf']) {
-    fs.rmSync(path.join(ROOT, 'books', 'showcase', f), { force: true });
+    safeRm(path.join(ROOT, 'books', 'showcase', f), { force: true });
   }
   });   // withScratch
 

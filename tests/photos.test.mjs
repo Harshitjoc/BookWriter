@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { group, ok, report } from './harness.mjs';
+import { group, ok, report, safeRm, writeFileRetry } from './harness.mjs';
 import {
   licenseAllowsCommercialModify, shapeOpenverse, searchOpenverse,
   findFreeImage, ensurePhotoFile, readLicenseSidecar, sidecarPath,
@@ -100,7 +100,7 @@ const cached = await ensurePhotoFile({
 ok('a photo on record is not fetched again', cached.fetched === false && cached.file === got.file);
 
 group('a photo without an attribution cannot be filmed');
-fs.writeFileSync(path.join(dir, 'bare.jpg'), imgBytes);
+writeFileRetry(path.join(dir, 'bare.jpg'), imgBytes);
 let bareErr = '';
 try {
   await ensurePhotoFile({
@@ -122,7 +122,7 @@ const aiResult = await ensurePhotoFile({
   fetchImpl: emptyFetcher,
   generate: async (query, file) => {
     aiQuery = query;
-    fs.writeFileSync(file, imgBytes);
+    writeFileRetry(file, imgBytes);
     writeLicenseSidecar(file, { creator: 'AI generation', license: 'generated for this book', source: 'generated', query });
     return true;
   },
@@ -188,5 +188,5 @@ group('the credit line reads like an attribution');
 ok('a real credit names the creator', creditLine({ creator: 'Ada', license: 'CC BY 4.0' }, 'photos/dish.jpg') === 'Ada — CC BY 4.0 (dish.jpg)');
 ok('an unknown creator is dropped', creditLine({ creator: 'unknown', license: 'CC0' }, 'photos/x.jpg') === 'CC0 (x.jpg)');
 
-fs.rmSync(dir, { recursive: true, force: true });
+safeRm(dir, { recursive: true, force: true });
 report('photos');

@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { ok, group, report, withScratch, ROOT, SCRATCH } from './harness.mjs';
+import { ok, group, report, withScratch, safeRm, writeFileRetry, ROOT, SCRATCH } from './harness.mjs';
 import {
   videoSize, titleSize, withoutLabels, sceneTiming, srtTime, buildSrt,
   visualMarkup, buildFilmHtml, writeWhooshWav, readWavDurationMs,
@@ -161,7 +161,7 @@ writeWhooshWav(sfx);
 const sfxMs = readWavDurationMs(sfx);
 ok('a whoosh is a real wav', fs.readFileSync(sfx).toString('ascii', 0, 4) === 'RIFF');
 ok('and lasts about a third of a second', sfxMs >= 300 && sfxMs <= 340, `${sfxMs}ms`);
-fs.rmSync(sfx, { force: true });
+safeRm(sfx, { force: true });
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0;
 const hasFfprobe = spawnSync('ffprobe', ['-version'], { encoding: 'utf8' }).status === 0;
@@ -194,7 +194,7 @@ if (hasFfmpeg && hasFfprobe) {
         },
       ],
     };
-    fs.writeFileSync(path.join(bookDir, 'storyboard.json'), JSON.stringify(plan, null, 2));
+    writeFileRetry(path.join(bookDir, 'storyboard.json'), JSON.stringify(plan, null, 2));
 
     let result;
     try {
@@ -229,7 +229,7 @@ if (hasFfmpeg && hasFfprobe) {
       scenes: [plan.scenes[0], { ...plan.scenes[1], visual: { kind: 'page', page: 99 } }],
     };
     const badPath = path.join(bookDir, 'bad-storyboard.json');
-    fs.writeFileSync(badPath, JSON.stringify(bad, null, 2));
+    writeFileRetry(badPath, JSON.stringify(bad, null, 2));
     let refused = '';
     try { await makeVideo({ bookDir, storyboardPath: badPath, silent: true, width: 320 }); }
     catch (e) { refused = e.message; }
@@ -264,7 +264,7 @@ if (hasFfmpeg && hasFfprobe) {
         },
       ],
     };
-    fs.writeFileSync(path.join(bookDir, 'storyboard.json'), JSON.stringify(plan, null, 2));
+    writeFileRetry(path.join(bookDir, 'storyboard.json'), JSON.stringify(plan, null, 2));
 
     let first;
     try { first = await makeVideo({ bookDir, silent: true, width: 320, captions: true }); }
@@ -319,7 +319,7 @@ if (hasFfmpeg && hasFfprobe) {
       '-i', 'color=c=teal:s=320x180', '-frames:v', '1', path.join(photosDir, 'dish.jpg')],
       { encoding: 'utf8' });
     ok('a test photo could be made', r.status === 0, String(r.stderr));
-    fs.writeFileSync(path.join(photosDir, 'dish.jpg.license.json'), `${JSON.stringify({
+    writeFileRetry(path.join(photosDir, 'dish.jpg.license.json'), `${JSON.stringify({
       creator: 'Test kitchen', license: 'CC0', sourceUrl: 'https://example.com/dish',
       source: 'openverse', query: 'a dish resting', fetchedAt: new Date().toISOString(),
     }, null, 2)}\n`, 'utf8');
@@ -342,7 +342,7 @@ if (hasFfmpeg && hasFfprobe) {
         },
       ],
     };
-    fs.writeFileSync(path.join(bookDir, 'storyboard.json'), JSON.stringify(plan, null, 2));
+    writeFileRetry(path.join(bookDir, 'storyboard.json'), JSON.stringify(plan, null, 2));
 
     let photo;
     try { photo = await makeVideo({ bookDir, silent: true, width: 320, captions: true }); }
@@ -353,12 +353,13 @@ if (hasFfmpeg && hasFfprobe) {
     ok('the photo is full bleed', /photo-visual/.test(filmText));
     ok('the credits ride the final frame', /film-credits/.test(filmText));
     ok('the credit names the creator', /Test kitchen/.test(filmText) && /CC0/.test(filmText));
-    ok('no photo was fetched or generated',
-      fs.readdirSync(path.join(bookDir, 'video', 'photos')).length === 2);
+    const photoFiles = fs.readdirSync(path.join(bookDir, 'video', 'photos'))
+      .filter((f) => !f.endsWith('.terabox.uploading.cfg'));
+    ok('no photo was fetched or generated', photoFiles.length === 2, photoFiles.join(', '));
 
     /* A file without its sidecar is refused before a frame is drawn. */
-    fs.rmSync(path.join(photosDir, 'dish.jpg.license.json'));
-    fs.writeFileSync(path.join(bookDir, 'storyboard.json'), JSON.stringify(plan, null, 2));
+    safeRm(path.join(photosDir, 'dish.jpg.license.json'));
+    writeFileRetry(path.join(bookDir, 'storyboard.json'), JSON.stringify(plan, null, 2));
     let refused = '';
     try { await makeVideo({ bookDir, silent: true, width: 320 }); }
     catch (e) { refused = e.message; }

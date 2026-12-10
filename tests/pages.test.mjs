@@ -7,7 +7,7 @@
    ========================================================================== */
 import fs from 'node:fs';
 import path from 'node:path';
-import { group, ok, report, cli, ROOT } from './harness.mjs';
+import { group, ok, report, cli, safeRm, ROOT } from './harness.mjs';
 import { makePages, normalizeFormats } from '../src/engine/tools/make-pages.mjs';
 import { planPages, validatePages, clampPages } from '../src/engine/tools/plan-from-source.mjs';
 import { splitSheets } from '../src/engine/tools/lib/book-html.mjs';
@@ -87,7 +87,7 @@ group('the page planner validates the pages it is handed');
 group('a page pack is N pages with no book furniture, and all four formats');
 {
   const dir = path.join(ROOT, 'pages', 'uitest-pages');
-  fs.rmSync(dir, { recursive: true, force: true });
+  safeRm(dir, { recursive: true, force: true });
   const r = await makePages({
     slug: 'uitest-pages', source: 'a source about a thing', topic: 'a thing',
     pages: 2, provider: 'ollama', fetchImpl: model({ pages: 2 }),
@@ -113,13 +113,13 @@ group('a page pack is N pages with no book furniture, and all four formats');
     !!verdict && verdict.pages === 2 && verdict.overflowing.length === 0,
     verdict ? `${verdict.pages} pages, ${verdict.overflowing.length} over` : checked.stderr || checked.stdout);
 
-  fs.rmSync(dir, { recursive: true, force: true });
+  safeRm(dir, { recursive: true, force: true });
 }
 
 group('a page that fails the contract is skipped and named, never patched in');
 {
   const dir = path.join(ROOT, 'pages', 'uitest-pages-bad');
-  fs.rmSync(dir, { recursive: true, force: true });
+  safeRm(dir, { recursive: true, force: true });
   const r = await makePages({
     slug: 'uitest-pages-bad', source: 'x', topic: 'x',
     pages: 2, provider: 'ollama', fetchImpl: model({ pages: 2, badTitle: 'Page 2' }),
@@ -127,7 +127,7 @@ group('a page that fails the contract is skipped and named, never patched in');
   });
   ok('the valid page still ships', r.count === 1);
   ok('the invalid page is reported, not written', r.failures.length === 1 && /no <svg>|rule error/.test(r.failures[0].reason), r.failures[0]?.reason);
-  fs.rmSync(dir, { recursive: true, force: true });
+  safeRm(dir, { recursive: true, force: true });
 }
 
 report('pages');

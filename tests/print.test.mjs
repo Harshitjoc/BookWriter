@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { ok, group, report, cli, scratchBook } from './harness.mjs';
+import { ok, group, report, cli, scratchBook, safeRm } from './harness.mjs';
 import { splitSheets } from '../src/engine/tools/lib/book-html.mjs';
 
 const b = scratchBook('uitest');
@@ -76,7 +76,7 @@ group('--tagged and --outline reach the PDF');
   ok('the plain PDF has no structure tree', !p.includes('/StructTreeRoot'));
   ok('the plain PDF has no bookmarks', !p.includes('/Outlines'));
 
-  for (const f of [tagged, plainPdf]) fs.rmSync(f, { force: true });
+  for (const f of [tagged, plainPdf]) safeRm(f, { force: true });
 }
 
 b.drop();

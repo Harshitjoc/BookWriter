@@ -16,7 +16,7 @@
    ========================================================================== */
 import fs from 'node:fs';
 import path from 'node:path';
-import { group, ok, report, withServer, runTool, cleanStale, ROOT } from './harness.mjs';
+import { group, ok, report, withServer, runTool, cleanStale, safeRm, ROOT } from './harness.mjs';
 import { listTemplates, templateById, DEFAULT_TEMPLATE_ID } from '../src/engine/tools/templates.mjs';
 import { renderCast, renderCastRow, CAST_IDS } from '../src/engine/tools/cast.mjs';
 
@@ -109,7 +109,7 @@ await withServer(async (base) => {
     ok('and nothing was written', !fs.existsSync(path.join(ROOT, 'books', 'tpl-bogus')));
   } finally {
     for (const slug of [...SCAFFOLDS, 'tpl-bogus']) {
-      fs.rmSync(path.join(ROOT, 'books', slug), { recursive: true, force: true });
+      safeRm(path.join(ROOT, 'books', slug), { recursive: true, force: true });
     }
   }
 });

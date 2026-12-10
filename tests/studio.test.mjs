@@ -14,7 +14,7 @@
    ========================================================================== */
 import fs from 'node:fs';
 import path from 'node:path';
-import { withServer, withScratch, ok, group, report, ROOT, SCRATCH } from './harness.mjs';
+import { withServer, withScratch, ok, group, report, writeFileRetry, ROOT, SCRATCH } from './harness.mjs';
 
 group('diagram: shape list');
 await withServer(async (base) => {
@@ -126,7 +126,7 @@ await withScratch(async () => {
       <p class="explain">This page still needs [FACT NEEDED: the current Bank Rate].</p>
     </section>
   `;
-  fs.writeFileSync(interior, head.slice(0, middle) + extra + head.slice(middle));
+  writeFileRetry(interior, head.slice(0, middle) + extra + head.slice(middle));
 
   await withServer(async (base) => {
     const b = await (await fetch(`${base}/api/board?book=${SCRATCH}`)).json();

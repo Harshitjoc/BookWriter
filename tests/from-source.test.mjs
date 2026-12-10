@@ -3,7 +3,7 @@
    ========================================================================== */
 import fs from 'node:fs';
 import path from 'node:path';
-import { group, ok, report, withServer, fakeModel, ROOT } from './harness.mjs';
+import { group, ok, report, withServer, fakeModel, safeRm, writeFileRetry, ROOT } from './harness.mjs';
 import { intake } from '../src/engine/tools/source-intake.mjs';
 import { planFromSource, extractJson, validatePlan } from '../src/engine/tools/plan-from-source.mjs';
 import { pageAcceptable, prepareSection } from '../src/engine/tools/make-book.mjs';
@@ -25,10 +25,10 @@ group('intake: a topic passes, a text file passes, a bad one is refused');
   const r = await intake({ type: 'topic', value: 'resting meat' });
   ok('topic text is kept', r.text === 'resting meat');
   const tmp = path.join(ROOT, 'books', '.tmp-intake.txt');
-  fs.writeFileSync(tmp, 'hello engine');
+  writeFileRetry(tmp, 'hello engine');
   const f = await intake({ type: 'txt', value: tmp });
   ok('a text file is read', f.text === 'hello engine');
-  fs.rmSync(tmp);
+  safeRm(tmp);
   let threw = '';
   try { await intake({ type: 'nope', value: 'x' }); } catch (e) { threw = e.message; }
   ok('an unknown source type is refused', /unknown source type/.test(threw), threw);
@@ -37,28 +37,28 @@ group('intake: a topic passes, a text file passes, a bad one is refused');
 group('intake reads more than plain text: a saved page and a spreadsheet');
 {
   const htmlPath = path.join(ROOT, 'books', '.tmp-intake.html');
-  fs.writeFileSync(htmlPath,
+  writeFileRetry(htmlPath,
     '<html><head><title>Resting Meat</title></head><body><nav>menu chrome</nav>'
     + '<h1>Rest</h1><p>Juice stays in the meat.</p></body></html>');
   const h = await intake({ type: 'html', value: htmlPath });
   ok('a saved page becomes its own text', h.text.includes('Juice stays in the meat.'), h.text);
   ok('the page title is the title hint', h.titleHint === 'Resting Meat', h.titleHint);
   ok('the nav chrome is dropped, not fed to the planner', !/menu chrome/.test(h.text), h.text);
-  fs.rmSync(htmlPath);
+  safeRm(htmlPath);
 
   const csvPath = path.join(ROOT, 'books', '.tmp-intake.csv');
-  fs.writeFileSync(csvPath, 'cut,minutes,note\nribeye,8,"rest, then slice"\nbrisket,20,"low and slow"\n');
+  writeFileRetry(csvPath, 'cut,minutes,note\nribeye,8,"rest, then slice"\nbrisket,20,"low and slow"\n');
   const c = await intake({ type: 'csv', value: csvPath });
   ok('a csv keeps its column names', c.text.includes('Columns: cut, minutes, note'), c.text);
   ok('a csv keeps its rows as readable lines', c.text.includes('cut=ribeye') && c.text.includes('minutes=20'), c.text);
   ok('a quoted csv field survives its own comma', c.text.includes('note=rest, then slice'), c.text);
-  fs.rmSync(csvPath);
+  safeRm(csvPath);
 
   const tsvPath = path.join(ROOT, 'books', '.tmp-intake.tsv');
-  fs.writeFileSync(tsvPath, 'cut\tminutes\nribeye\t8\n');
+  writeFileRetry(tsvPath, 'cut\tminutes\nribeye\t8\n');
   const t = await intake({ type: 'csv', value: tsvPath });
   ok('a tab-separated file is read by the same reader', t.text.includes('cut=ribeye'), t.text);
-  fs.rmSync(tsvPath);
+  safeRm(tsvPath);
 }
 
 group('the planner only accepts what validates');
@@ -102,7 +102,7 @@ group('the endpoint scaffolds, streams events, and honestly reports skipped page
       /"failed":\s*2|"code":\s*[^0]/.test(done), done);
   }, { OLLAMA_BASE_URL: fake.baseUrl, OLLAMA_MODEL: 'fake-model' });
   await fake.close();
-  fs.rmSync(slugDir, { recursive: true, force: true });
+  safeRm(slugDir, { recursive: true, force: true });
 }
 
 group('a page the validator flagged is not written into the book');
@@ -152,7 +152,7 @@ group('the paper path writes real files and a real PDF');
     ok('the pdf starts with the right magic', fs.readFileSync(pdf).slice(0, 5).toString().includes('%PDF'));
   }, { OLLAMA_BASE_URL: fake.baseUrl, OLLAMA_MODEL: 'fake-model' });
   await fake.close();
-  fs.rmSync(path.join(ROOT, 'books', 'uitest'), { recursive: true, force: true });
+  safeRm(path.join(ROOT, 'books', 'uitest'), { recursive: true, force: true });
 }
 
 group('pasted text is a source, kept verbatim');
@@ -225,7 +225,7 @@ group('the pages endpoint writes a pack, not a book, and keeps every format aske
     ok('no generated book pages were written', !/class="sheet gp/.test(html));
   }, { OLLAMA_BASE_URL: fake.baseUrl, OLLAMA_MODEL: 'fake-model' });
   await fake.close();
-  fs.rmSync(dir, { recursive: true, force: true });
+  safeRm(dir, { recursive: true, force: true });
 }
 
 group('a page count that is not a count is refused before anything runs');
@@ -251,7 +251,7 @@ group('an existing pack is not overwritten');
 {
   const dir = path.join(ROOT, 'pages', 'uitest-taken');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'keep.txt'), 'mine');
+  writeFileRetry(path.join(dir, 'keep.txt'), 'mine');
   await withServer(async (base) => {
     const res = await fetch(`${base}/api/from-source`, {
       method: 'POST',
@@ -261,7 +261,7 @@ group('an existing pack is not overwritten');
     ok('a taken slug is a 409', res.status === 409, String(res.status));
     ok('the existing file survived', fs.existsSync(path.join(dir, 'keep.txt')));
   }, {});
-  fs.rmSync(dir, { recursive: true, force: true });
+  safeRm(dir, { recursive: true, force: true });
 }
 
 report('from-source');

@@ -51,6 +51,7 @@ import { normalizeLang, resolveDirection } from '../engine/tools/lib/locale.mjs'
 import { planStoryboard, clampScenes } from '../engine/tools/plan-storyboard.mjs';
 import { autoPlanBook } from '../engine/tools/lib/board.mjs';
 import { validateStoryboard, estimateDurationMs } from '../shared/storyboard.js';
+import { writeFileRetry, writeFileRetryAsync, removeRetryAsync } from '../engine/tools/lib/write-file.mjs';
 import { ideateShorts } from '../engine/tools/shorts/ideate.mjs'; // eslint-disable-line no-unused-vars
 import { renderShorts } from '../engine/tools/shorts/compose.mjs'; // eslint-disable-line no-unused-vars
 import { SHORTS_ASPECTS, SHORTS_ASPECT_IDS, DEFAULT_SHORTS_ASPECT, DEFAULT_SHORTS_FPS, normalizeShortsPlan, validateShortsPlan } from '../shared/shorts-schema.js'; // eslint-disable-line no-unused-vars
@@ -797,7 +798,7 @@ function handleFromSource(req, res) {
     if (args.fileBase64) {
       const ext = path.extname(String(args.fileName || 'source.pdf')) || '.bin';
       const tmp = path.join(os.tmpdir(), `proofpress-src-${Date.now()}${ext}`);
-      fs.writeFileSync(tmp, Buffer.from(String(args.fileBase64), 'base64'));
+      writeFileRetry(tmp, Buffer.from(String(args.fileBase64), 'base64'));
       sourcePath = tmp;
     }
 
@@ -1078,7 +1079,7 @@ async function handleApi(req, res, url) {
           catch (e) { return fail(res, 400, `book.json is not valid JSON: ${e.message}`); }
         }
         await fsp.mkdir(path.dirname(abs), { recursive: true });
-        await fsp.writeFile(abs, text, 'utf8');
+        await writeFileRetryAsync(abs, text, 'utf8');
         json(res, 200, { ok: true, name, bytes: Buffer.byteLength(text) });
       });
       return;
@@ -1157,7 +1158,7 @@ async function handleApi(req, res, url) {
         }
         const text = JSON.stringify(board, null, 2) + '\n';
         await fsp.mkdir(b.dir, { recursive: true });
-        await fsp.writeFile(path.join(b.dir, 'storyboard.json'), text, 'utf8');
+        await writeFileRetryAsync(path.join(b.dir, 'storyboard.json'), text, 'utf8');
         return json(res, 200, {
           ok: true, book: slug, bytes: Buffer.byteLength(text), validation: check, pages,
         });
@@ -1449,8 +1450,8 @@ async function handleApi(req, res, url) {
         await fsp.rename(old, path.join(dir, `${slug}.html`));
       }
       /* Nothing generated should ride along with the scaffold. */
-      await fsp.rm(path.join(dir, 'book.html'), { force: true });
-      await fsp.rm(path.join(dir, 'book.pdf'), { force: true });
+      await removeRetryAsync(path.join(dir, 'book.html'), { force: true });
+      await removeRetryAsync(path.join(dir, 'book.pdf'), { force: true });
       json(res, 200, { ok: true, slug, template: templateId });
     });
     return;
@@ -1489,7 +1490,7 @@ async function handleApi(req, res, url) {
         }
       };
       tally(dir);
-      await fsp.rm(dir, { recursive: true, force: true });
+      await removeRetryAsync(dir, { recursive: true, force: true });
       json(res, 200, { ok: true, slug, removed });
     });
     return;

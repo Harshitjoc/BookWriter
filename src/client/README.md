@@ -125,7 +125,9 @@ cockpit runs: `build` (with the craft flags), `check`, `shot`, `export`, `epub`,
 `card`, `publish` and `video`.
 
 `/preview/*` honors a single byte range. A `<video>` needs a 206 before it will seek, so
-the film panel can scrub the mp4 it just made instead of downloading it whole. The shorts panel lists format-researched ideas from book pages and renders loopable vertical clips.
+the film panel can scrub the mp4 it just made instead of downloading it whole.
+
+The shorts panel lists format-researched ideas from book pages and renders loopable vertical clips.
 
 The read side is plain JSON: `/api/books`, `/api/file`, `/api/providers`, `/api/health`,
 plus the cockpit's `/api/board` (the page map + dashboard totals + artifact flags),

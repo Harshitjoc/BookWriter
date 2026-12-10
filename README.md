@@ -69,7 +69,7 @@ a page number can never go stale.
 
 ## Start
 
-You need [Node](https://nodejs.org) 18 or newer. That is all.
+You need [Node](https://nodejs.org) 20.19 or newer (22.12+ recommended). That is all.
 
 ```bash
 git clone https://github.com/Harshitjoc/BookWriter.git
@@ -348,7 +348,7 @@ src/
 tests/                  every suite: node tests/run.mjs
 books/
   showcase/             the ten pages above
-  shapes/               every page shape and the cookbook theme, in one small book
+  archetypes            the page-shape examples, in src/engine/defaults.json and templates/
   starter/              copy this to begin
 .claude/skills/block/   how an AI writes a page here: voice, diagrams, design rules
 ```

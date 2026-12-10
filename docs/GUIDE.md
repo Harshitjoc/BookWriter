@@ -60,7 +60,7 @@ prints. Nothing reflows, nothing shifts when you export.
 
 ## Setup
 
-You need [Node](https://nodejs.org) 18 or newer. Nothing else, and no account anywhere.
+You need [Node](https://nodejs.org) 20.19 or newer (22.12+ recommended). Nothing else, and no account anywhere.
 
 ```bash
 git clone https://github.com/Harshitjoc/BookWriter.git
@@ -530,18 +530,9 @@ In the cockpit it is the `archetype` dropdown next to the provider.
 
 ### See all of them at once
 
-`books/shapes/` is a seven-page book built entirely to show this: procedure pages,
-a reference page with a table, and exercise pages with a stated goal and a check, in
-the cookbook theme. Build it and read it:
-
-```bash
-npm run build -- books/shapes
-npm run check -- books/shapes/book.html
-```
-
-It is also the best test of your own setup: if a list or a table overflows on a page
-there, the problem is your words, not your CSS. Every one of those pages was over by
-16 to 46 mm before it was cut down.
+The shape examples live in `src/engine/defaults.json` and the templates in `templates/`, not
+in a book: each archetype is written there as the prose a drafter should follow. Start from one
+and build your own around it.
 
 ## Changing the look
 

@@ -7,7 +7,7 @@ the real page, and you export it 1:1.
 You can drive it from the command line or from the optional cockpit in `src/client/`
 (`npm run ui`). Both are the same engine — the UI runs these same `tools/` commands and
 serves the real `book.html`, so it inherits the guarantee below rather than replacing it.
-See [`ui/README.md`](ui/README.md).
+See [`src/client/README.md`](src/client/README.md).
 
 ## The one rule
 

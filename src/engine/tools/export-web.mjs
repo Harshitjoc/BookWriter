@@ -12,6 +12,7 @@
    ========================================================================== */
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeFileRetry } from './lib/write-file.mjs';
 
 const argv = process.argv.slice(2);
 const input = argv.find((a) => !a.startsWith('--'));
@@ -141,7 +142,7 @@ if (/<\/body>/i.test(html)) {
   html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(bookTitle)}</title><style>${readerCss}</style></head><body>${bar}${html}</body></html>`;
 }
 
-fs.writeFileSync(outPath, html);
+writeFileRetry(outPath, html);
 const rel = path.relative(process.cwd(), outPath).replace(/\\/g, '/');
 if (asJson) {
   console.log(JSON.stringify({ out: rel, pages: pages.length, inlinedCss, inlinedImg, bytes: Buffer.byteLength(html) }));

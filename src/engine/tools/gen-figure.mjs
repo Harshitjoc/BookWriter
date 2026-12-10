@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { compileFigure, FIGURE_KINDS, FIGURE_SHAPES, exampleSpec, POSES_LIST } from './figures.mjs';
 import { checkDiagram } from './draft-block.mjs';
+import { writeFileRetry } from './lib/write-file.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
@@ -54,7 +55,7 @@ if (flag('--sheet')) {
 <h1 style="font:600 20px Inter,sans-serif;color:#1A1A2E">The figure kit</h1>
 ${cards}</body>`;
   const out = path.resolve('figures-sheet.html');
-  fs.writeFileSync(out, html);
+  writeFileRetry(out, html);
   console.log(`wrote ${out}`);
   process.exit(0);
 }
@@ -93,7 +94,7 @@ for (const w of check.warnings) console.error(`warning: ${w}`);
 
 const out = valueOf('--out');
 if (out) {
-  fs.writeFileSync(path.resolve(out), svg + '\n');
+  writeFileRetry(path.resolve(out), svg + '\n');
   console.log(`wrote ${out}`);
 } else {
   console.log(svg);

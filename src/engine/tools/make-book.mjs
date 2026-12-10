@@ -14,6 +14,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { draftBlock } from './draft-block.mjs';
 import { templateById } from './templates.mjs';
+import { writeFileRetry, removeRetry } from './lib/write-file.mjs';
 
 /** Final, engine-owned cleanup before a validated page is written.
  *
@@ -71,7 +72,7 @@ export async function makeBook({ slug, plan, theme = null, size = null, bookRoot
     fs.renameSync(staleInterior, path.join(dir, `${slug}.html`));
   }
   for (const f of ['book.html', 'book.pdf', 'book-free.html', 'book-free.pdf']) {
-    fs.rmSync(path.join(dir, f), { force: true });
+    removeRetry(path.join(dir, f), { force: true });
   }
 
   /* Clean interior: the head is the template's own (proven by check.mjs on every
@@ -82,7 +83,7 @@ export async function makeBook({ slug, plan, theme = null, size = null, bookRoot
   const themeFile = theme.endsWith('.css') ? theme : `${theme}.css`;
   const headThemed = head.replace(/themes\/[a-z-]+\.css/, `themes/${themeFile}`);
   const interiorPath = path.join(dir, `${slug}.html`);
-  fs.writeFileSync(interiorPath,
+  writeFileRetry(interiorPath,
     `${headThemed}<body>\n  <main class="deck">\n\n  </main>\n</body>\n</html>\n`);
 
   const bookJson = {
@@ -111,7 +112,7 @@ export async function makeBook({ slug, plan, theme = null, size = null, bookRoot
     })),
     editions: {},
   };
-  fs.writeFileSync(path.join(dir, 'book.json'), JSON.stringify(bookJson, null, 2) + '\n');
+  writeFileRetry(path.join(dir, 'book.json'), JSON.stringify(bookJson, null, 2) + '\n');
 
   const blocks = plan.parts.flatMap((p) => p.blocks.map((b) => ({ ...b, partName: p.name })));
   const pages = [];
@@ -138,7 +139,7 @@ export async function makeBook({ slug, plan, theme = null, size = null, bookRoot
         continue;
       }
       const section = prepareSection(out.section, pages.length + 1);
-      fs.writeFileSync(interiorPath,
+      writeFileRetry(interiorPath,
         fs.readFileSync(interiorPath, 'utf8').replace('</main>', `    ${section}\n\n  </main>`));
       pages.push({ title: b.title, ok: true, issues: 0, gaps: 0 });
       onPage?.({ title: b.title, ok: true, index: pages.length, total: blocks.length });

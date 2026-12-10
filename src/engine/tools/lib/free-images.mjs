@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { writeFileRetry, removeRetry } from './write-file.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const GEN_IMAGE = path.resolve(__dir, '..', 'gen-image.mjs');
@@ -125,7 +126,7 @@ export function writeLicenseSidecar(file, meta) {
     query: meta.query ?? null,
     fetchedAt: meta.fetchedAt || new Date().toISOString(),
   };
-  fs.writeFileSync(sidecarPath(file), `${JSON.stringify(record, null, 2)}\n`, 'utf8');
+  writeFileRetry(sidecarPath(file), `${JSON.stringify(record, null, 2)}\n`, 'utf8');
   return record;
 }
 
@@ -150,7 +151,7 @@ export async function downloadTo(url, file, fetchImpl = fetch) {
   if (!res.ok) throw new Error(`could not download ${url}: ${res.status}`);
   const buf = Buffer.from(await res.arrayBuffer());
   if (buf.length < 1000) throw new Error(`downloaded ${url}: too small to be a photo`);
-  fs.writeFileSync(file, buf);
+  writeFileRetry(file, buf);
 }
 
 const IMAGE_PROVIDER_FALLBACK = 'gemini';
@@ -221,7 +222,7 @@ export async function ensurePhotoFile({
       return { file, credit: creditLine(record, src), fetched: true };
     } catch (e) {
       log(`the free image could not be kept (${e.message.split('\n')[0]})`);
-      try { fs.rmSync(file, { force: true }); } catch { /* already gone */ }
+      try { removeRetry(file, { force: true }); } catch { /* already gone */ }
     }
   } else {
     log('no free image was suitable');

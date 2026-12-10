@@ -24,6 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolve as resolveProvider, complete } from './llm.mjs';
 import { makeStore, provenance } from './gen-ledger.mjs';
+import { writeFileRetry } from './lib/write-file.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dir, '..', '..');
@@ -625,7 +626,7 @@ async function main(argv) {
     /* The provenance comment rides above the section so a page in a file always
        says how it was made. extractSection ignores it, so validate still works. */
     const header = result.provenance ? `<!-- ${result.provenance} -->\n` : '';
-    fs.writeFileSync(out, header + result.section + '\n');
+    writeFileRetry(out, header + result.section + '\n');
     console.log(`\n  written to ${out}`);
   }
   console.log(

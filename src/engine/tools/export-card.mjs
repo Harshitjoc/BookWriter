@@ -18,6 +18,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { splitSheets, inlineLocalAssets, headOf } from './lib/book-html.mjs';
+import { writeFileRetry, removeRetry } from './lib/write-file.mjs';
 
 const argv = process.argv.slice(2);
 const input = argv.find((a) => !a.startsWith('--'));
@@ -57,16 +58,16 @@ const doc = onePage.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(sheet.titl
   + '\n</main>\n</body>\n</html>\n';
 
 if (format === 'html') {
-  fs.writeFileSync(outPath, doc);
+  writeFileRetry(outPath, doc);
   report(outPath, format, pageNo, sheet.title, doc.length);
 } else if (format === 'md') {
   const md = toMarkdown(sheet);
-  fs.writeFileSync(outPath, md);
+  writeFileRetry(outPath, md);
   report(outPath, format, pageNo, sheet.title, md.length);
 } else {
   /* png: open the one-page html and screenshot the sheet itself. */
   const tmp = path.join(os.tmpdir(), `card-${process.pid}-${pageNo}.html`);
-  fs.writeFileSync(tmp, doc);
+  writeFileRetry(tmp, doc);
   try {
     const { launch } = await import('./lib/render.mjs');
     const browser = await launch();
@@ -81,7 +82,7 @@ if (format === 'html') {
       await browser.close();
     }
   } finally {
-    fs.rmSync(tmp, { force: true });
+    removeRetry(tmp, { force: true });
   }
   report(outPath, format, pageNo, sheet.title, fs.statSync(outPath).size);
 }

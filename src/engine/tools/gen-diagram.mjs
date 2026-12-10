@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { compileDiagram, KINDS, SHAPES, exampleSpec } from './diagram.mjs';
 import { checkDiagram } from './draft-block.mjs';
+import { writeFileRetry } from './lib/write-file.mjs';
 
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
@@ -71,7 +72,7 @@ for (const w of check.warnings) console.error(`warning: ${w}`);
 
 const out = valueOf('--out');
 if (out) {
-  fs.writeFileSync(path.resolve(out), svg + '\n');
+  writeFileRetry(path.resolve(out), svg + '\n');
   console.log(`wrote ${out}`);
 } else {
   console.log(svg);

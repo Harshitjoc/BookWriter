@@ -25,6 +25,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizeLang, resolveDirection } from './lib/locale.mjs';
 import { normalizePacks, MOTION_CSS, MOTION_JS } from './motion.mjs';
+import { writeFileRetry } from './lib/write-file.mjs';
 
 const ENGINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -659,7 +660,7 @@ const merged = (injectedHead + out.join('\n\n') + '\n' + bookTail)
   .replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(bookTitle)}</title>`)
   .split('{{COUNT}}').join(String(allTitles.length));
 
-fs.writeFileSync(outPath, merged);
+writeFileRetry(outPath, merged);
 
 const rel = path.relative(process.cwd(), outPath).replace(/\\/g, '/');
 const craft = [

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fetchTranscript } from 'youtube-transcript';
+import { writeFileRetry } from '../lib/write-file.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../../../..');
@@ -267,7 +268,7 @@ function readCache() {
 function writeCache(formats) {
   try {
     ensureDir(CACHE_DIR);
-    fs.writeFileSync(CACHE_FILE, `${JSON.stringify({ savedAt: new Date().toISOString(), formats }, null, 2)}\n`, 'utf8');
+    writeFileRetry(CACHE_FILE, `${JSON.stringify({ savedAt: new Date().toISOString(), formats }, null, 2)}\n`, 'utf8');
     return true;
   } catch {
     return false;

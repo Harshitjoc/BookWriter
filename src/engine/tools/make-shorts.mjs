@@ -22,6 +22,7 @@ import { renderShorts } from './shorts/compose.mjs';
 import { generateClips, DEFAULT_GEN_MODEL, GEN_MODELS } from './shorts/skills.mjs';
 import { renderWithRemotion, renderWithHyperframes } from './lib/external-renderers.mjs';
 import { ensurePhotoFile } from './lib/free-images.mjs';
+import { writeFileRetry } from './lib/write-file.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -186,7 +187,7 @@ if (!fs.existsSync(bookDir)) {
 const outDir = path.join(bookDir, 'shorts');
 fs.mkdirSync(outDir, { recursive: true });
 const outFile = path.resolve(value('--out', path.join(outDir, `${slug}-short.mp4`)));
-fs.writeFileSync(path.join(outDir, 'shorts-plan.json'), `${JSON.stringify(plan, null, 2)}\n`, 'utf8');
+writeFileRetry(path.join(outDir, 'shorts-plan.json'), `${JSON.stringify(plan, null, 2)}\n`, 'utf8');
 
 const workDir = path.join(outDir, 'work');
 

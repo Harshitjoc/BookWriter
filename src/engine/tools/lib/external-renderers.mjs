@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { writeFileRetry } from './write-file.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../../..');
@@ -159,7 +160,7 @@ export function renderWithRemotion({ scenes, size, fps, workDir, outFile, log = 
   const dir = path.join(workDir, 'remotion');
   fs.mkdirSync(dir, { recursive: true });
   const entry = path.join(dir, 'ProofpressVideo.tsx');
-  fs.writeFileSync(entry, remotionSource(list, size, fpsN), 'utf8');
+  writeFileRetry(entry, remotionSource(list, size, fpsN), 'utf8');
 
   if (!hasRemotion()) {
     throw new Error(
@@ -206,7 +207,7 @@ export function renderWithHyperframes({ scenes, size, fps, title, workDir, outFi
   .scene p { font-size: 56px; font-weight: 700; color: #111827; text-align: center; padding: 48px; margin: 0; }
 </style></head>
 <body><div data-composition-id="root" data-duration="${totalSec}">${sections}</div></body></html>`;
-  fs.writeFileSync(path.join(dir, 'index.html'), html, 'utf8');
+  writeFileRetry(path.join(dir, 'index.html'), html, 'utf8');
 
   if (!hasHyperframes()) {
     throw new Error(

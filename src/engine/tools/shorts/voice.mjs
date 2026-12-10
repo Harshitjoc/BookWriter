@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { writeFileRetry } from '../lib/write-file.mjs';
 
 export const TTS_SCRIPT = `param([string]$TextFile, [string]$OutFile, [string]$Voice)
 Add-Type -AssemblyName System.Speech
@@ -25,7 +26,7 @@ $s.Dispose()
 export function writeTtsScript(dir) {
   fs.mkdirSync(dir, { recursive: true });
   const p = path.join(dir, 'tts.ps1');
-  fs.writeFileSync(p, TTS_SCRIPT, 'utf8');
+  writeFileRetry(p, TTS_SCRIPT, 'utf8');
   return p;
 }
 
@@ -50,7 +51,7 @@ export function speak({ text, outFile, voice = 'auto', script, cwd }) {
     throw new Error('the local voice is Windows SAPI. Use --silent on this machine.');
   }
   const textFile = outFile.replace(/\.wav$/i, '.txt');
-  fs.writeFileSync(textFile, text, 'utf8');
+  writeFileRetry(textFile, text, 'utf8');
   const r = spawnSync('powershell.exe', [
     '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script,
     '-TextFile', textFile, '-OutFile', outFile, '-Voice', voice,

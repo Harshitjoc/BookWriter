@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { resolve as resolveProvider, complete } from './llm.mjs';
+import { writeFileRetry } from './lib/write-file.mjs';
 
 export const PAPER_SYSTEM = `You are a research writing assistant. Read the SOURCE and
 write a complete, self-contained HTML research paper.
@@ -87,7 +88,7 @@ export async function makePaper({ slug, source, topic, provider, model, allowPai
   const dir = path.join(bookRoot, slug, 'paper');
   fs.mkdirSync(dir, { recursive: true });
   const htmlPath = path.join(dir, 'paper.html');
-  fs.writeFileSync(htmlPath, html);
+  writeFileRetry(htmlPath, html);
 
   const pdfPath = path.join(dir, 'paper.pdf');
   let code = 0;

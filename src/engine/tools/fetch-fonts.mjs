@@ -24,6 +24,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeFileRetry } from './lib/write-file.mjs';
 
 const ENGINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULTS = JSON.parse(fs.readFileSync(path.join(ENGINE, 'defaults.json'), 'utf8'));
@@ -104,7 +105,7 @@ async function fetchPack(id) {
     n += 1;
     const name = `${id}-${f.weight}-${String(n).padStart(2, '0')}.woff2`;
     const buf = Buffer.from(await (await fetch(f.url, { headers: { 'User-Agent': UA } })).arrayBuffer());
-    fs.writeFileSync(path.join(dir, name), buf);
+    writeFileRetry(path.join(dir, name), buf);
     /* One fetched face becomes faces for BOTH theme families, so the script is
        used wherever the theme asks for Inter or Space Grotesk. */
     for (const themeFamily of ['Inter', 'Space Grotesk']) {
@@ -116,7 +117,7 @@ async function fetchPack(id) {
   }
 
   const header = `/* ${PACKS[id].label} — ${PACKS[id].note}.\n\n   Fetched by src/engine/tools/fetch-fonts.mjs. ${faces.length} subset face(s), each\n   duplicated under the two family names the themes use, with its own\n   unicode-range, so a theme needs no change and Latin text is untouched. */\n\n`;
-  fs.writeFileSync(path.join(dir, 'pack.css'), header + out.join('\n\n') + '\n');
+  writeFileRetry(path.join(dir, 'pack.css'), header + out.join('\n\n') + '\n');
   console.log(`ok (${faces.length} file(s))`);
 }
 

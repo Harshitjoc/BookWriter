@@ -17,6 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { writeFileRetry, removeRetry } from '../lib/write-file.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
@@ -67,7 +68,7 @@ export function beltAppRun(model, input, { timeoutMs = 300000, prechecked = fals
   }
   const inputJson = JSON.stringify(input);
   const inputFile = path.join(os.tmpdir(), `belt-input-${process.pid}-${Date.now()}.json`);
-  fs.writeFileSync(inputFile, inputJson, 'utf8');
+  writeFileRetry(inputFile, inputJson, 'utf8');
   try {
     const r = spawnSync('belt', [
       'app', 'run', model,
@@ -83,7 +84,7 @@ export function beltAppRun(model, input, { timeoutMs = 300000, prechecked = fals
     }
     try { return JSON.parse(r.stdout || '{}'); } catch { return { raw: r.stdout }; }
   } finally {
-    fs.rmSync(inputFile, { force: true });
+    removeRetry(inputFile, { force: true });
   }
 }
 
@@ -106,7 +107,7 @@ export async function downloadClip(url, dest) {
     await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(dest));
     return dest;
   } catch (e) {
-    fs.rmSync(dest, { force: true });
+    removeRetry(dest, { force: true });
     throw e;
   } finally {
     clearTimeout(timer);

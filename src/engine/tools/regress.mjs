@@ -19,6 +19,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { writeFileRetry } from './lib/write-file.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..', '..');
@@ -82,7 +83,7 @@ if (update) {
   const next = { ...keep, ...second };
   /* A book that was deleted should stop being protected, not linger. */
   for (const k of Object.keys(next)) if (!second[k]) delete next[k];
-  fs.writeFileSync(BASELINE, JSON.stringify(next, null, 2) + '\n');
+  writeFileRetry(BASELINE, JSON.stringify(next, null, 2) + '\n');
   console.log('  baseline updated:');
   for (const [slug, h] of Object.entries(next)) console.log(`    ${slug.padEnd(18)} ${h}`);
   console.log('\n  Review that diff before committing it. It is the whole point.');

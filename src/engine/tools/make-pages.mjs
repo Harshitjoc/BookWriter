@@ -23,6 +23,7 @@ import { planPages, clampPages } from './plan-from-source.mjs';
 import { intake } from './source-intake.mjs';
 import { pageAcceptable, prepareSection } from './make-book.mjs';
 import { inlineLocalAssets } from './lib/book-html.mjs';
+import { writeFileRetry } from './lib/write-file.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = path.resolve(__dir, '..');
@@ -177,7 +178,7 @@ export async function makePages({
       () => `<script>\n${fs.readFileSync(scriptPath, 'utf8')}\n</script>`);
   }
   doc = inlineLocalAssets(doc, dir).html;
-  fs.writeFileSync(htmlPath, doc);
+  writeFileRetry(htmlPath, doc);
 
   const result = {
     dir, htmlPath, pdfPath: null, pngs: [], mds: [],

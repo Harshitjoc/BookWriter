@@ -25,6 +25,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { writeFileRetry, appendFileRetry } from './lib/write-file.mjs';
 
 export const LEDGER_DIRNAME = '.gen';
 
@@ -91,8 +92,8 @@ export function makeStore(bookDir, { replay = false } = {}) {
         outputHash: contentHash(text),
       };
       store.lastEntry = entry;
-      fs.writeFileSync(path.join(cache, `${key}.json`), JSON.stringify({ ...entry, text }, null, 2) + '\n');
-      fs.appendFileSync(manifest, JSON.stringify(entry) + '\n');
+      writeFileRetry(path.join(cache, `${key}.json`), JSON.stringify({ ...entry, text }, null, 2) + '\n');
+      appendFileRetry(manifest, JSON.stringify(entry) + '\n');
     },
   };
   return store;

@@ -18,6 +18,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { zipStore } from './lib/zip.mjs';
 import { splitSheets, collectImages, xhtmlSafe } from './lib/book-html.mjs';
+import { writeFileRetry } from './lib/write-file.mjs';
 
 const argv = process.argv.slice(2);
 const input = argv.find((a) => !a.startsWith('--'));
@@ -155,7 +156,7 @@ files.push({ name: 'META-INF/container.xml', data: `<?xml version="1.0" encoding
 files.unshift({ name: 'mimetype', data: 'application/epub+zip' });
 
 const buf = zipStore(files);
-fs.writeFileSync(outPath, buf);
+writeFileRetry(outPath, buf);
 
 if (asJson) {
   console.log(JSON.stringify({ out: path.relative(process.cwd(), outPath).replace(/\\/g, '/'), chapters: chapters.length, files: files.length, bytes: buf.length }));

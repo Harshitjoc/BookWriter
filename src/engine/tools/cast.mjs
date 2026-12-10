@@ -88,7 +88,7 @@ export function renderCastRow(ids, { label } = {}) {
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split(/[\\/]/).pop())) {
   if (process.argv.includes('--sheet')) {
-    const fs = await import('node:fs');
+    const { writeFileRetry } = await import('./lib/write-file.mjs');
     const path = await import('node:path');
     const rows = CAST_IDS.map((id) => {
       const c = CAST[id];
@@ -99,7 +99,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split(/[\\/]/).p
 <body style="margin:40px;background:#FAFAFC;font-family:Inter,sans-serif">
 <div style="display:flex;gap:36px;flex-wrap:wrap">${rows}</div></body>`;
     const out = path.resolve('cast-sheet.html');
-    fs.writeFileSync(out, html);
+    writeFileRetry(out, html);
     console.log(`wrote ${out}`);
   } else {
     for (const id of CAST_IDS) console.log(`${id.padEnd(8)} ${CAST[id].name.padEnd(8)} ${CAST[id].role}`);

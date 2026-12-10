@@ -54,6 +54,7 @@ import { generateClips, DEFAULT_GEN_MODEL, GEN_MODELS } from './shorts/skills.mj
 import { renderWithRemotion, renderWithHyperframes } from './lib/external-renderers.mjs';
 import { ensurePhotoFile } from './lib/free-images.mjs';
 import { autoPlanBook } from './lib/board.mjs';
+import { removeRetry, writeFileRetry } from './lib/write-file.mjs';
 
 const TOOLS = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE = path.resolve(TOOLS, '..');
@@ -289,7 +290,7 @@ function writeWav(file, samples, sampleRate = SAMPLE_RATE) {
   header.writeUInt16LE(16, 34);
   header.write('data', 36, 'ascii');
   header.writeUInt32LE(data.length, 40);
-  fs.writeFileSync(file, Buffer.concat([header, data]));
+  writeFileRetry(file, Buffer.concat([header, data]));
 }
 
 /** A short, low, soft transition sound. Generated, not sampled, so the repo
@@ -315,7 +316,7 @@ function speak({ text, outFile, voice, script, cwd }) {
     throw new Error('the local voice is Windows SAPI. Use --silent on this machine.');
   }
   const textFile = outFile.replace(/\.wav$/i, '.txt');
-  fs.writeFileSync(textFile, text, 'utf8');
+  writeFileRetry(textFile, text, 'utf8');
   const r = spawnSync('powershell.exe', [
     '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script,
     '-TextFile', textFile, '-OutFile', outFile, '-Voice', voice || 'auto',
@@ -639,7 +640,7 @@ export async function makeVideo({
   const framesDir = path.join(workDir, 'frames');
   const clipsDir = path.join(workDir, 'clips');
   const audioDir = path.join(workDir, 'audio');
-  for (const d of [framesDir, clipsDir, audioDir]) fs.rmSync(d, { recursive: true, force: true });
+  for (const d of [framesDir, clipsDir, audioDir]) removeRetry(d, { recursive: true, force: true });
   for (const d of [framesDir, clipsDir, audioDir]) fs.mkdirSync(d, { recursive: true });
   const filmHtml = path.join(workDir, 'film.html');
 
@@ -664,7 +665,7 @@ export async function makeVideo({
        instead of the other way round. */
     if (!silent) {
       const script = path.join(workDir, 'tts.ps1');
-      fs.writeFileSync(script, TTS_SCRIPT, 'ascii');
+      writeFileRetry(script, TTS_SCRIPT, 'ascii');
       for (let i = 0; i < storyboard.scenes.length; i++) {
         const s = storyboard.scenes[i];
         const wav = path.join(audioDir, `s${String(i + 1).padStart(2, '0')}.wav`);
@@ -687,7 +688,7 @@ export async function makeVideo({
       relMotion = path.relative(workDir, FILM_MOTION).split(path.sep).join('/')
         .split('/').map((p) => p === '..' ? '..' : encodeURIComponent(p)).join('/');
     }
-    fs.writeFileSync(filmHtml, buildFilmHtml({
+    writeFileRetry(filmHtml, buildFilmHtml({
       board: storyboard, look, size, visuals, captions, cssHref: relCss,
       timings, motionHref: relMotion, credits: photoCredits,
     }));
@@ -771,7 +772,7 @@ export async function makeVideo({
   }
 
   const list = path.join(clipsDir, 'list.txt');
-  fs.writeFileSync(list, clips.map((c) => `file '${c.split(path.sep).join('/')}'`).join('\n') + '\n', 'utf8');
+  writeFileRetry(list, clips.map((c) => `file '${c.split(path.sep).join('/')}'`).join('\n') + '\n', 'utf8');
   const joinArgs = ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', list];
   try {
     runFfmpeg([...joinArgs, '-c', 'copy', '-movflags', '+faststart', outFile], { ffmpeg });
@@ -791,7 +792,7 @@ export async function makeVideo({
       return { startMs: start, endMs: cursor, text: s.caption };
     });
     srt = path.join(workDir, 'captions.srt');
-    fs.writeFileSync(srt, buildSrt(cues), 'utf8');
+    writeFileRetry(srt, buildSrt(cues), 'utf8');
   }
 
   const durationMs = timings.reduce((sum, t) => sum + t.sceneMs, 0);
@@ -933,7 +934,7 @@ async function main() {
           allowPaid: opts.allowPaid,
           lang: opts.lang,
         });
-        fs.writeFileSync(storyboardPath, JSON.stringify(planned.storyboard, null, 2) + '\n', 'utf8');
+        writeFileRetry(storyboardPath, JSON.stringify(planned.storyboard, null, 2) + '\n', 'utf8');
         if (!opts.json) {
           console.log(`auto-plan: "${planned.storyboard.title}", ${planned.storyboard.scenes.length} scenes, from "${planned.brief.topic}"`);
           for (const w of planned.validation.warnings || []) console.log(`warning: ${w}`);

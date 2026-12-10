@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { buildShortsHtml, buildShortsMotionCss } from './renderer.mjs';
 import { getSfxPath, ensureSfxBank, pickSfxForScene } from './sfx-bank.mjs';
 import { speak, writeTtsScript } from './voice.mjs';
+import { writeFileRetry, removeRetry } from '../lib/write-file.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../../../..');
@@ -29,7 +30,7 @@ function ff(args, { ffmpeg = 'ffmpeg' } = {}) {
 
 function writeConcat(file, files) {
   const lines = files.map((f) => `file '${f.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`);
-  fs.writeFileSync(file, `${lines.join('\n')}\n`, 'utf8');
+  writeFileRetry(file, `${lines.join('\n')}\n`, 'utf8');
 }
 
 function videoFilter({ motion, frames, fps, size, isFirst, isLast, loopable, durMs }) {
@@ -219,7 +220,7 @@ export async function renderShorts({
   plan, size, workDir, outFile, silent = false, sfx = true, voice = 'auto',
   genClips = null, credits = [], log = () => {},
 }) {
-  fs.rmSync(workDir, { recursive: true, force: true });
+  removeRetry(workDir, { recursive: true, force: true });
   fs.mkdirSync(workDir, { recursive: true });
   const framesDir = path.join(workDir, 'frames');
   const clipsDir = path.join(workDir, 'clips');
@@ -231,7 +232,7 @@ export async function renderShorts({
   const fontsCss = path.join(ROOT, 'src', 'engine', 'fonts', 'fonts.css');
   const fontsHref = path.relative(workDir, fontsCss).split(path.sep).join('/')
     .split('/').map((p) => (p === '..' ? '..' : encodeURIComponent(p))).join('/');
-  fs.writeFileSync(cssFile, buildShortsMotionCss({ fontsCssHref: fontsHref }), 'utf8');
+  writeFileRetry(cssFile, buildShortsMotionCss({ fontsCssHref: fontsHref }), 'utf8');
 
   const scenes = plan.scenes || [];
   log(`${scenes.length} scenes, ${size.width}x${size.height} @ ${plan.fps || 30}fps`);
@@ -271,7 +272,7 @@ export async function renderShorts({
     motionHref = path.relative(workDir, FILM_MOTION).split(path.sep).join('/')
       .split('/').map((p) => (p === '..' ? '..' : encodeURIComponent(p))).join('/');
   }
-  fs.writeFileSync(htmlFile, buildShortsHtml({ plan, size, motionHref, timings: durations, credits }), 'utf8');
+  writeFileRetry(htmlFile, buildShortsHtml({ plan, size, motionHref, timings: durations, credits }), 'utf8');
 
   const frameFiles = await captureFrames({ htmlFile, framesDir, size, count: scenes.length });
   const animSteps = await captureAnimatedFrames({

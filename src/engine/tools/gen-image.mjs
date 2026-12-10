@@ -46,6 +46,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { findFreeImage, downloadTo, writeLicenseSidecar } from './lib/free-images.mjs';
+import { writeFileRetry } from './lib/write-file.mjs';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dir, '..', '..', '..');   // the repo root
@@ -319,7 +320,7 @@ async function generateGemini(prompt, out) {
   }
   if (!b64) { console.error('No image came back. Check the key, the quota, or try --model imagen-4.0-generate-001.'); return false; }
   fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
-  fs.writeFileSync(out, Buffer.from(b64, 'base64'));
+  writeFileRetry(out, Buffer.from(b64, 'base64'));
   return true;
 }
 

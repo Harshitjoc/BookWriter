@@ -26,6 +26,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { launch, open } from './lib/render.mjs';
 import { emit, wantsJson } from './lib/json-out.mjs';
+import { writeFileRetry, removeRetry } from './lib/write-file.mjs';
 
 const input = process.argv[2];
 if (!input || input.startsWith('--')) {
@@ -67,14 +68,14 @@ try {
   }
 
   if (update) {
-    fs.rmSync(snapDir, { recursive: true, force: true });
+    removeRetry(snapDir, { recursive: true, force: true });
     fs.mkdirSync(snapDir, { recursive: true });
     const pages = {};
     for (const s of shots) {
-      fs.writeFileSync(path.join(snapDir, `page${s.page}.png`), s.buf);
+      writeFileRetry(path.join(snapDir, `page${s.page}.png`), s.buf);
       pages[s.page] = hash(s.buf);
     }
-    fs.writeFileSync(manifestPath, JSON.stringify({ book: path.basename(dir), pages }, null, 2) + '\n');
+    writeFileRetry(manifestPath, JSON.stringify({ book: path.basename(dir), pages }, null, 2) + '\n');
     const result = { input, pages: shots.length, updated: true, ready: true };
     emit({
       json: result, asJson,
@@ -102,9 +103,9 @@ try {
 
       const moving = new Set([...changed, ...added]);
       if (moving.size) {
-        fs.rmSync(diffDir, { recursive: true, force: true });
+        removeRetry(diffDir, { recursive: true, force: true });
         fs.mkdirSync(diffDir, { recursive: true });
-        for (const s of shots) if (moving.has(s.page)) fs.writeFileSync(path.join(diffDir, `page${s.page}.png`), s.buf);
+        for (const s of shots) if (moving.has(s.page)) writeFileRetry(path.join(diffDir, `page${s.page}.png`), s.buf);
       }
 
       const ready = !(changed.length || added.length || removed.length);

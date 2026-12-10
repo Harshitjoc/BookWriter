@@ -64,7 +64,7 @@ export default function FromSourcePanel({ onDone }) {
       .catch((e) => { if (live) setError(e.message); });
     api.getFontPacks().then(({ packs }) => { if (live) setFontPacks(packs); }).catch(() => {});
     return () => { live = false; };
-  }, []);
+  }, [globalPrefs]);
 
   /* Switching tabs unmounts the panel; a run already in flight must stop
      streaming into it. */

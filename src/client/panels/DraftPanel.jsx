@@ -32,6 +32,10 @@ export default function DraftPanel({ book, onInsert }) {
 
   useEffect(() => {
     let live = true;
+    /* Capture the keys present when this mount-time read starts. Later key
+       refreshes update the rendered availability below, but should not rerun
+       provider initialization. */
+    const keysAtMount = loadKeys();
     api.getProviders()
       .then(({ providers: list }) => {
         if (!live) return;
@@ -40,7 +44,7 @@ export default function DraftPanel({ book, onInsert }) {
           const p = list.find((x) => x.id === id);
           if (!p) return false;
           if (!p.needsKey) return true;
-          return p.ready || !!storedKeys[p.needsKey];
+          return p.ready || !!keysAtMount[p.needsKey];
         };
         /* Default to the first LOCAL provider, because that is the one that is
            free, needs no key, and cannot surprise anyone with a bill. A paid
@@ -57,7 +61,7 @@ export default function DraftPanel({ book, onInsert }) {
       })
       .catch((e) => { if (live) setError(e.message); });
     return () => { live = false; };
-  }, []);
+  }, [globalPrefs]);
 
   /* Switching tabs unmounts this panel, so an in-flight draft must not keep
      streaming into state that no longer exists. */

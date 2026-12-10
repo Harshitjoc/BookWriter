@@ -56,6 +56,9 @@ export default function StoryboardPanel({ book }) {
   useEffect(() => {
     if (!book) return;
     let live = true;
+    /* Capture the keys present when this book's providers load. Refreshing
+       storedKeys later must not reinitialize the panel or discard its plan. */
+    const keysAtMount = loadKeys();
     api.getProviders()
       .then(({ providers: list }) => {
         if (!live) return;
@@ -64,7 +67,7 @@ export default function StoryboardPanel({ book }) {
           const p = list.find((x) => x.id === id);
           if (!p) return false;
           if (!p.needsKey) return true;
-          return p.ready || !!storedKeys[p.needsKey];
+          return p.ready || !!keysAtMount[p.needsKey];
         };
         const first = list.find((p) => p.cost === 'local' && p.ready) || list.find((p) => p.ready);
         /* A global default saved in the Keys tab wins on first open, so a model
@@ -94,7 +97,7 @@ export default function StoryboardPanel({ book }) {
       .catch(() => { /* no saved plan is the normal first state */ });
 
     return () => { live = false; };
-  }, [book]);
+  }, [book, globalPrefs]);
 
   /* Switching tabs unmounts the panel. An in-flight plan must not keep
      streaming into state that no longer exists. */

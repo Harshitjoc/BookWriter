@@ -44,7 +44,12 @@ export default function DiagramStudio({ onInsert }) {
     }
   }, []);
 
-  useEffect(() => { loadExample('row'); }, [loadExample]);
+  useEffect(() => {
+    /* The default example is external data for this panel. Scheduling it past
+       the current render keeps the effect from synchronously setting kind and
+       error state in its own body. */
+    queueMicrotask(() => { void loadExample('row'); });
+  }, [loadExample]);
 
   /* Compile on edit, debounced so typing JSON does not fire a request a keystroke. */
   useEffect(() => {

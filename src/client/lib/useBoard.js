@@ -33,7 +33,13 @@ export function useBoard(book) {
     }
   }, [book]);
 
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    /* Start the read after this render commits. The derived state below already
+       reports loading for an untagged book, so deferring reload by a microtask
+       does not flicker; it only keeps the effect from setting state in its own
+       synchronous body. */
+    queueMicrotask(() => { void reload(); });
+  }, [reload]);
 
   /* Unmounting must not let a late answer write into it. */
   useEffect(() => () => { ticket.current++; }, []);

@@ -26,6 +26,16 @@ Security · diagram
   unsafe schemes, re-checked when the address resolves."
 - **Band:** diagram (attack: there and back across a trust boundary, red leak arrow)
 
+#### Rate limiting
+Security · diagram
+- **What:** a flood of requests hits your app, so you cap how many are allowed in a
+  window of time and turn the rest away.
+- **Use when:** anyone can hit an endpoint like login, signup, or password reset.
+  **Skip when:** the endpoint is only reachable by trusted code you already control.
+- **Action:** "Add rate limiting to my login and password reset endpoints. Cap attempts
+  per IP and per account, and return a clear retry-after response."
+- **Band:** diagram (protection: a flood hits a gate, a few pass through, the rest are turned away)
+
 ---
 
 <!-- Copy the shape above for your own pages.

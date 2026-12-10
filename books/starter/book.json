@@ -30,11 +30,11 @@
       "name": "Your first part",
       "eyebrow": "Where to start",
       "why": "One line telling the reader why these pages belong together.",
-      "blocks": ["SSRF"]
+      "blocks": ["SSRF", "Rate limiting"]
     }
   ],
 
   "editions": {
-    "free": ["SSRF"]
+    "free": ["SSRF", "Rate limiting"]
   }
 }

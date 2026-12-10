@@ -11,6 +11,9 @@ node_modules/
 # Scratch dumps, never part of the build.
 .scratch/
 
+# Local cloud-sync temp files (Terabox), created beside files while uploading.
+*.terabox.uploading.cfg
+
 # Regenerable output. The assembled book.html IS committed (so you can read a
 # book on GitHub without building it); the heavy renders are not.
 *.pdf

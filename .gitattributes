@@ -1,1 +1,6 @@
-* text=auto
+# LF everywhere, on every platform. The regression baselines and the
+# byte-identical build tests compare built bytes exactly, and a CRLF
+# checkout (Windows default) makes generated output differ from the
+# committed bytes. Blobs in this repo are already LF, so this changes
+# only how working trees are written, never file contents.
+* text eol=lf

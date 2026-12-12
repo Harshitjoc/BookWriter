@@ -9,8 +9,14 @@ permissions:
   contents: read
 
 jobs:
+  # CI runs on Windows because that is the platform the regression
+  # baselines and the 0 mm fit measurements are tuned on: the same pages
+  # measure +6 mm over in Linux Chromium (text layout differs), and the
+  # committed book.html bytes are CRLF-world bytes. Packaging for macOS
+  # and Linux is covered by the release matrix; testing stays where the
+  # numbers were calibrated.
   test:
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -23,10 +29,10 @@ jobs:
       - run: npm ci
 
       - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: choco install ffmpeg -y --no-progress
 
       - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       - run: npm run lint
 

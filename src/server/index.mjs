@@ -1786,35 +1786,65 @@ async function handleApi(req, res, url) {
 }
 
 /* ---------------------------------------------------------------- the server */
-const { createServer: createViteServer } = await import('vite');
+/* Production mode (the packaged desktop app): PROOFPRESS_STATIC_DIR points
+   at the `vite build` output and the cockpit is served as plain static
+   files — no Vite, no dev server, nothing to install at runtime. Dev mode
+   (the default) is unchanged: Vite middleware with HMR from the code root. */
+const STATIC_DIR = process.env.PROOFPRESS_STATIC_DIR ? path.resolve(process.env.PROOFPRESS_STATIC_DIR) : null;
+let vite = null;
+if (!STATIC_DIR) {
+  const { createServer: createViteServer } = await import('vite');
 
-/* The React plugin lives in vite.config.js. The runtime bits (middleware mode,
-   per-instance HMR port) are merged over it here. */
-const vite = await createViteServer({
-  configFile: path.join(CODE_ROOT, 'vite.config.js'),
-  root: UI_ROOT,
-  appType: 'spa',
-  server: {
-    middlewareMode: true,
-    /* Vite's default HMR socket is 24678, hard-coded and shared. Run the cockpit
-       twice (once on 5173, once on UI_PORT for a test) and the second instance
-       shouts "WebSocket server error" even though everything else is fine. Deriving
-       the socket from the HTTP port gives each instance its own. */
-    hmr: { port: PORT + 1 },
-    /* Vite watches its root, and the root is now the repo. books/ lives inside
-       it, so every build/shot/export would fire a full-page reload and blow away
-       the cockpit's state. It never was watched when the cockpit was its own
-       root; keep it that way. The preview reads books/ from disk directly. */
-    watch: { ignored: ['**/books/**', '**/.scratch/**', '**/.git/**'] },
-  },
-  logLevel: 'warn',
-});
+  /* The React plugin lives in vite.config.js. The runtime bits (middleware mode,
+     per-instance HMR port) are merged over it here. */
+  vite = await createViteServer({
+    configFile: path.join(CODE_ROOT, 'vite.config.js'),
+    root: UI_ROOT,
+    appType: 'spa',
+    server: {
+      middlewareMode: true,
+      /* Vite's default HMR socket is 24678, hard-coded and shared. Run the cockpit
+         twice (once on 5173, once on UI_PORT for a test) and the second instance
+         shouts "WebSocket server error" even though everything else is fine. Deriving
+         the socket from the HTTP port gives each instance its own. */
+      hmr: { port: PORT + 1 },
+      /* Vite watches its root, and the root is now the repo. books/ lives inside
+         it, so every build/shot/export would fire a full-page reload and blow away
+         the cockpit's state. It never was watched when the cockpit was its own
+         root; keep it that way. The preview reads books/ from disk directly. */
+      watch: { ignored: ['**/books/**', '**/.scratch/**', '**/.git/**'] },
+    },
+    logLevel: 'warn',
+  });
+}
+
+async function serveStatic(req, res, urlPath) {
+  const rel = decodeURIComponent(urlPath.replace(/^\/+/, '')) || 'index.html';
+  const abs = path.resolve(STATIC_DIR, rel);
+  if (abs !== STATIC_DIR && !abs.startsWith(STATIC_DIR + path.sep)) {
+    res.writeHead(403).end('forbidden');
+    return;
+  }
+  try {
+    const st = await fsp.stat(abs);
+    if (!st.isFile()) throw new Error('not a file');
+    const type = MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream';
+    const cache = rel.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-store';
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': cache });
+    fs.createReadStream(abs).pipe(res);
+  } catch {
+    /* SPA fallback: an unknown path is a client-side route. */
+    res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
+    fs.createReadStream(path.join(STATIC_DIR, 'index.html')).pipe(res);
+  }
+}
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   try {
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     if (url.pathname.startsWith('/preview')) return await serveRaw(req, res, url.pathname);
+    if (STATIC_DIR) return await serveStatic(req, res, url.pathname);
     return await vite.middlewares(req, res, () => {
       res.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found');
     });
@@ -1840,7 +1870,7 @@ server.listen(PORT, HOST, () => {
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, async () => {
     for (const { child } of running.values()) if (child) stopTree(child);
-    await vite.close();
+    await vite?.close();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 1500);
   });

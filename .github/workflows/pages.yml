@@ -38,7 +38,7 @@ jobs:
 
       - name: Assemble the site
         run: |
-          mkdir -p _site/books/showcase _site/books/starter _site/books/life-is-not-fair
+          mkdir -p _site/books/showcase _site/books/starter _site/books/life-is-not-fair _site/src
           cp landing/index.html _site/index.html
           cp -r docs/images _site/images
           cp books/showcase/book.html _site/books/showcase/book.html

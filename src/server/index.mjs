@@ -52,19 +52,26 @@ import { planStoryboard, clampScenes } from '../engine/tools/plan-storyboard.mjs
 import { autoPlanBook } from '../engine/tools/lib/board.mjs';
 import { validateStoryboard, estimateDurationMs } from '../shared/storyboard.js';
 import { writeFileRetry, writeFileRetryAsync, removeRetryAsync } from '../engine/tools/lib/write-file.mjs';
+import { zipStore, unzipStore } from '../engine/tools/lib/zip.mjs';
 import { ideateShorts } from '../engine/tools/shorts/ideate.mjs'; // eslint-disable-line no-unused-vars
 import { renderShorts } from '../engine/tools/shorts/compose.mjs'; // eslint-disable-line no-unused-vars
 import { SHORTS_ASPECTS, SHORTS_ASPECT_IDS, DEFAULT_SHORTS_ASPECT, DEFAULT_SHORTS_FPS, normalizeShortsPlan, validateShortsPlan } from '../shared/shorts-schema.js'; // eslint-disable-line no-unused-vars
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dir, '../..');          // the repo root
+const CODE_ROOT = path.resolve(__dir, '../..');     // where the code lives
+/* The data root holds the writable books. It defaults to the code root
+   (CLI/dev behaviour unchanged); the desktop shell points it at a
+   user-writable folder that mirrors the layout (`books/`, `pages/`, and
+   a `src` junction back to the code), so engine tools keep working
+   through paths relative to this root. See PROOFPRESS_DATA_DIR. */
+const ROOT = process.env.PROOFPRESS_DATA_DIR ? path.resolve(process.env.PROOFPRESS_DATA_DIR) : CODE_ROOT;
 const BOOKS = path.join(ROOT, 'books');
-const TOOLS = path.join(ROOT, 'src', 'engine', 'tools');
-const UI_ROOT = ROOT;                               // Vite serves the repo root
+const TOOLS = path.join(CODE_ROOT, 'src', 'engine', 'tools');
+const UI_ROOT = CODE_ROOT;                          // Vite serves the code root
 
 /* The one place the server reads the engine's advertised sizes/themes/packs, so
    a language book can only ever name a font pack that actually exists. */
-const DEFAULTS = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'engine', 'defaults.json'), 'utf8'));
+const DEFAULTS = JSON.parse(fs.readFileSync(path.join(CODE_ROOT, 'src', 'engine', 'defaults.json'), 'utf8'));
 
 const HOST = process.env.UI_HOST || '127.0.0.1';
 const PORT = Number(process.env.UI_PORT || 5173);
@@ -209,8 +216,25 @@ function bookPageCount(b) {
 async function serveRaw(req, res, urlPath) {
   let rel = decodeURIComponent(urlPath.replace(/^\/preview\/?/, ''));
   if (!rel) { res.writeHead(404).end('not found'); return; }
-  const abs = path.resolve(ROOT, rel);
-  if (abs !== ROOT && !abs.startsWith(ROOT + path.sep)) { res.writeHead(403).end('forbidden'); return; }
+  /* Books and page packs live under the data root; the engine assets a
+     built page links (`../../src/engine/…`) live under the code root.
+     With no data dir set the two are the same folder and this is the
+     original single-root behaviour. A path escaping BOTH roots is the
+     traversal case and stays a 403. */
+  const roots = ROOT === CODE_ROOT ? [ROOT] : [ROOT, CODE_ROOT];
+  let abs = null;
+  for (const root of roots) {
+    const cand = path.resolve(root, rel);
+    if ((cand === root || cand.startsWith(root + path.sep)) && fs.existsSync(cand)) { abs = cand; break; }
+  }
+  if (!abs) {
+    const escaped = roots.every((root) => {
+      const cand = path.resolve(root, rel);
+      return !(cand === root || cand.startsWith(root + path.sep));
+    });
+    if (escaped) { res.writeHead(403).end('forbidden'); return; }
+    abs = path.resolve(ROOT, rel);
+  }
   /* Stay inside the repo AND inside a small allowlist of things a built book
      actually asks for. Without this, /preview/.env served the environment file
      byte for byte, because it is a file under the root like any other. A dotfile
@@ -1218,10 +1242,13 @@ async function handleApi(req, res, url) {
         headers['anthropic-version'] = '2023-06-01';
       } else if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
+      /* Honour the per-provider base-URL override the same way resolve()
+         does; the registry's static baseUrl is only the default. */
+      const baseUrl = (provider.baseUrlEnv && serverEnv[provider.baseUrlEnv]) || provider.baseUrl;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 8000);
       try {
-        const r = await fetch(`${provider.baseUrl.replace(/\/$/, '')}/models`, {
+        const r = await fetch(`${baseUrl.replace(/\/$/, '')}/models`, {
           headers,
           signal: controller.signal,
         });
@@ -1457,6 +1484,129 @@ async function handleApi(req, res, url) {
     return;
   }
 
+  /* Export one book as a single .proofpress.zip: the four source files,
+     images/, the built book.html and storyboard when present, plus a
+     manifest. Generated heavy trees (video/, shorts/, page PNGs, PDFs)
+     stay out, and API keys are never in a book folder to begin with —
+     they live in the browser/app storage, never on disk here. */
+  if (p === '/api/export-project' && req.method === 'GET') {
+    const slug = url.searchParams.get('book');
+    const b = bookFiles(slug);
+    if (!b) return fail(res, 404, `no such book: ${slug}`);
+    const entries = [];
+    const listed = [];
+    const add = (name, absPath) => { entries.push({ name, data: fs.readFileSync(absPath) }); listed.push(name); };
+    for (const f of b.files) {
+      const absPath = path.join(b.dir, f.name);
+      if (fs.existsSync(absPath)) add(f.name.split(path.sep).join('/'), absPath);
+    }
+    const walk = (dir, prefix) => {
+      let items;
+      try { items = fs.readdirSync(dir, { withFileTypes: true }).sort((x, y) => x.name.localeCompare(y.name)); } catch { return; }
+      for (const e of items) {
+        const absPath = path.join(dir, e.name);
+        if (e.isDirectory()) walk(absPath, `${prefix}${e.name}/`);
+        else if (e.isFile()) add(`${prefix}${e.name}`, absPath);
+      }
+    };
+    walk(path.join(b.dir, 'images'), 'images/');
+    for (const extra of ['book.html', 'storyboard.json']) {
+      const absPath = path.join(b.dir, extra);
+      if (fs.existsSync(absPath) && !listed.includes(extra)) add(extra, absPath);
+    }
+    const manifest = { app: 'proofpress', format: 1, slug, exportedAt: new Date().toISOString(), files: listed };
+    entries.push({ name: 'manifest.json', data: JSON.stringify(manifest, null, 2) + '\n' });
+    const zip = zipStore(entries);
+    res.writeHead(200, {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="${slug}.proofpress.zip"`,
+      'Content-Length': zip.length,
+    });
+    res.end(zip);
+    return;
+  }
+
+  /* Import a .proofpress.zip into the library. The zip names the book
+     (manifest slug, or the slug the caller picked); an existing book is
+     refused unless replace is explicit, because import is the one
+     transfer path that could silently eat the newer copy on a device
+     that has been working independently. */
+  if (p === '/api/import-project' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (d) => { body += d; if (body.length > 25e6) req.destroy(); });
+    req.on('end', async () => {
+      let o;
+      try { o = JSON.parse(body || '{}'); } catch { return fail(res, 400, 'expected JSON { fileBase64, slug?, replace? }'); }
+      if (!o.fileBase64 || typeof o.fileBase64 !== 'string') return fail(res, 400, 'no fileBase64 in the request');
+      let raw;
+      try { raw = unzipStore(Buffer.from(o.fileBase64, 'base64')); }
+      catch (e) { return fail(res, 400, `not a readable zip: ${e.message}`); }
+      const byName = new Map();
+      for (const [k, v] of raw) byName.set(k.replace(/\\/g, '/'), v);
+      const names = [...byName.keys()];
+      let total = 0;
+      for (const buf of byName.values()) total += buf.length;
+      if (total > 50e6) return fail(res, 400, 'the unzipped project is over 50 MB');
+      for (const name of names) {
+        const parts = name.split('/').filter((s) => s && s !== '.');
+        if (!parts.length || parts.includes('..') || /^[a-zA-Z]:/.test(name) || name.startsWith('/')) {
+          return fail(res, 400, `unsafe path in zip: ${name}`);
+        }
+      }
+      const cfgBuf = byName.get('book.json');
+      if (!cfgBuf) return fail(res, 400, 'this zip has no book.json, so it is not a Proofpress project');
+      let cfg;
+      try { cfg = JSON.parse(cfgBuf.toString('utf8')); } catch (e) { return fail(res, 400, `book.json does not parse: ${e.message}`); }
+      let manifest;
+      try { manifest = JSON.parse(byName.get('manifest.json')?.toString('utf8') || 'null'); } catch { manifest = null; }
+      const sourceSlug = manifest?.slug || null;
+      const fromName = String(o.fileName || '').replace(/\.proofpress\.zip$/i, '').replace(/\.zip$/i, '');
+      const slug = String(o.slug || sourceSlug || fromName || '').trim();
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(slug) || slug.includes('..')) {
+        return fail(res, 400, 'could not determine a safe book slug for this zip; pass { slug }');
+      }
+      const interiorSource = cfg.interior || (sourceSlug ? `${sourceSlug}.html` : `${slug}.html`);
+      if (!byName.has(interiorSource)) {
+        return fail(res, 400, `the zip has no interior page (${interiorSource})`);
+      }
+      const ROOT_FILES = new Set(['book.json', 'book.html', 'storyboard.json', 'VOICE.md', 'blocks.md', 'manifest.json']);
+      for (const name of names) {
+        const parts = name.split('/').filter(Boolean);
+        const okRoot = parts.length === 1 && (ROOT_FILES.has(name) || /^[^/]+\.html$/i.test(name));
+        const okImage = parts[0] === 'images' && /\.(jpe?g|png|webp|gif|svg)$/i.test(name);
+        if (!okRoot && !okImage) return fail(res, 400, `unexpected file in project zip: ${name}`);
+      }
+      if ([...running.values()].some((r) => r.slug === slug)) {
+        return fail(res, 409, `a run is still in flight for ${slug}; wait for it to finish before importing over it.`);
+      }
+      const dest = path.join(BOOKS, slug);
+      const exists = fs.existsSync(dest);
+      if (exists && !o.replace) {
+        return json(res, 409, {
+          error: `${slug} already exists here. Import again with replace to overwrite it.`,
+          slug, exists: true, exportedAt: manifest?.exportedAt || null,
+        });
+      }
+      if (exists) await removeRetryAsync(dest, { recursive: true, force: true });
+      await fsp.mkdir(dest, { recursive: true });
+      let written = 0;
+      for (const [name, data] of byName) {
+        if (name === 'manifest.json') continue;
+        const rel = name === interiorSource && interiorSource !== `${slug}.html` ? `${slug}.html` : name;
+        const target = path.join(dest, rel);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        writeFileRetry(target, data);
+        written++;
+      }
+      if (cfg.interior && cfg.interior !== `${slug}.html`) {
+        cfg.interior = `${slug}.html`;
+        writeFileRetry(path.join(dest, 'book.json'), JSON.stringify(cfg, null, 2) + '\n');
+      }
+      return json(res, 200, { ok: true, slug, replaced: exists, files: written, exportedAt: manifest?.exportedAt || null });
+    });
+    return;
+  }
+
   /* Delete a whole book, generated output and all. This is the one endpoint that
      removes rather than writes, so it is deliberately fussy: it must be a real
      book, the caller must type the slug back, no run may be in flight, and the
@@ -1629,7 +1779,7 @@ async function handleApi(req, res, url) {
         ? 'browser missing: run `npx playwright install chromium`'
         : 'unavailable: ' + String(e.message || e).split('\n')[0];
     }
-    return json(res, 200, { root: ROOT, playwright, node: process.version });
+    return json(res, 200, { root: ROOT, codeRoot: CODE_ROOT, playwright, node: process.version });
   }
 
   return fail(res, 404, 'no such endpoint');
@@ -1641,7 +1791,7 @@ const { createServer: createViteServer } = await import('vite');
 /* The React plugin lives in vite.config.js. The runtime bits (middleware mode,
    per-instance HMR port) are merged over it here. */
 const vite = await createViteServer({
-  configFile: path.join(ROOT, 'vite.config.js'),
+  configFile: path.join(CODE_ROOT, 'vite.config.js'),
   root: UI_ROOT,
   appType: 'spa',
   server: {

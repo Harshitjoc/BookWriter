@@ -1,0 +1,60 @@
+name: Pages
+
+# The landing page plus the readable books, hosted on GitHub Pages.
+# _site is assembled from landing/index.html, the committed book.html
+# files (with their images) and src/engine — the exact relative links a
+# built book already uses — so the hosted books render identically to
+# the local ones.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'landing/**'
+      - 'books/**'
+      - 'src/engine/**'
+      - 'docs/images/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/books/showcase _site/books/starter _site/books/life-is-not-fair
+          cp landing/index.html _site/index.html
+          cp -r docs/images _site/images
+          cp books/showcase/book.html _site/books/showcase/book.html
+          cp -r books/showcase/images _site/books/showcase/images
+          cp books/showcase/showcase-pages.png _site/books/showcase/showcase-pages.png
+          cp books/starter/book.html _site/books/starter/book.html
+          cp books/life-is-not-fair/book.html _site/books/life-is-not-fair/book.html
+          cp -r src/engine _site/src/engine
+
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

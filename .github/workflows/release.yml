@@ -1,0 +1,118 @@
+name: Release
+
+# Cut a release by pushing a version tag (v1.0.0, v1.1.0, ...) or by running
+# this workflow manually with a tag name. Builds installers for every
+# desktop OS plus the Android APK, and attaches them to one GitHub Release.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (created if it does not exist)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            ext: exe
+          - os: macos-latest
+            ext: dmg
+          - os: ubuntu-latest
+            ext: AppImage
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      # Unsigned builds: there is no signing certificate in CI yet.
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # vite build (dist/) is part of app:dist; the packaged server serves
+      # it statically, so no dev server or browsers are needed to package.
+      - name: Build desktop app (${{ matrix.os }})
+        run: npm run app:dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            release/*.${{ matrix.ext }}
+            release/latest*.yml
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - run: npm ci
+
+      - name: Build web bundle and sync into the Android project
+        run: |
+          npm run build:app
+          npx cap sync android
+
+      # Debug APK: installable as-is, and the artifact the landing page
+      # links to as proofpress-android.apk. A signed release build needs
+      # a keystore secret, which is a follow-up once one exists.
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Stage the APK under its stable download name
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk proofpress-android.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: proofpress-android.apk
+          if-no-files-found: error
+
+  release:
+    needs: [desktop, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          name: Proofpress ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: artifacts/**/*
+          fail_on_unmatched_files: true

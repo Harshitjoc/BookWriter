@@ -70,6 +70,9 @@ async function startServer() {
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',
+      /* Packaged builds serve the pre-built cockpit from dist/ instead of
+         booting a Vite dev server (which is a devDependency and not shipped). */
+      ...(app.isPackaged ? { PROOFPRESS_STATIC_DIR: path.join(code, 'dist') } : {}),
       PROOFPRESS_DATA_DIR: data,
       UI_HOST: HOST,
       UI_PORT: String(PORT),

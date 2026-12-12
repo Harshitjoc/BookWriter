@@ -1,5 +1,6 @@
 appId: com.proofpress.app
 productName: Proofpress
+artifactName: Proofpress-${version}-${os}.${ext}
 copyright: Copyright © 2026 Proofpress contributors
 directories:
   output: release
@@ -11,6 +12,7 @@ files:
   - index.html
   - vite.config.js
   - electron/**
+  - dist/**
   - src/**
   - books/**
   - templates/**

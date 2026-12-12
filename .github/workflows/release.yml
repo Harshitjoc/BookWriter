@@ -63,9 +63,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Capacitor CLI v9 requires Node >= 24 (the desktop matrix stays on 22).
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - uses: actions/setup-java@v4

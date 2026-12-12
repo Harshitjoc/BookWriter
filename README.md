@@ -67,6 +67,26 @@ a page number can never go stale.
 
 ---
 
+## Download the apps
+
+**Landing page: [harshitjoc.github.io/BookWriter](https://harshitjoc.github.io/BookWriter/)** — read the
+books online and grab the installers from one place.
+
+| Platform | Download |
+|---|---|
+| Windows | [latest release](https://github.com/Harshitjoc/BookWriter/releases/latest) (.exe installer) |
+| macOS | [latest release](https://github.com/Harshitjoc/BookWriter/releases/latest) (.dmg) |
+| Linux | [latest release](https://github.com/Harshitjoc/BookWriter/releases/latest) (.AppImage) |
+| Android | [proofpress-android.apk](https://github.com/Harshitjoc/BookWriter/releases/latest/download/proofpress-android.apk) |
+
+The desktop app is the full engine in a window; the phone app keeps its own book copies on-device
+(read, edit, import/export — see [`docs/APPS.md`](docs/APPS.md)). Builds are unsigned, so your OS
+may warn on first launch. First launch downloads Playwright Chromium (the browser that measures
+pages); `ffmpeg` is needed for film/shorts. No account, no hosted sync: a book moves between
+devices as one `.proofpress.zip` from the cockpit's **ship → import · export** panel.
+
+---
+
 ## Start
 
 You need [Node](https://nodejs.org) 20.19 or newer (22.12+ recommended). That is all.

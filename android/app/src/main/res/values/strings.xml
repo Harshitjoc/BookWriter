@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Proofpress</string>
+    <string name="title_activity_main">Proofpress</string>
+    <string name="package_name">com.proofpress.app</string>
+    <string name="custom_url_scheme">com.proofpress.app</string>
+</resources>

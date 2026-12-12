@@ -1,0 +1,29 @@
+appId: com.proofpress.app
+productName: Proofpress
+copyright: Copyright © 2026 Proofpress contributors
+directories:
+  output: release
+# The server spawns engine tools from disk and Vite serves files by path,
+# so the app must ship unpacked files, not an asar archive.
+asar: false
+files:
+  - package.json
+  - index.html
+  - vite.config.js
+  - electron/**
+  - src/**
+  - books/**
+  - templates/**
+  - "!**/*.pdf"
+  - "!books/**/page*.png"
+  - "!books/**/video/**"
+  - "!books/**/shorts/**"
+  - "!**/.git/**"
+win:
+  target: nsis
+mac:
+  target: dmg
+  category: public.app-category.productivity
+linux:
+  target: AppImage
+  category: Office

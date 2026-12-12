@@ -14,6 +14,15 @@ node_modules/
 # Local cloud-sync temp files (Terabox), created beside files while uploading.
 *.terabox.uploading.cfg
 
+# Capacitor: the web bundle copied into the Android project by `cap sync`
+# is regenerated from dist/ (itself ignored above) on every sync.
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+
+# electron-builder output.
+release/
+
 # Regenerable output. The assembled book.html IS committed (so you can read a
 # book on GitHub without building it); the heavy renders are not.
 *.pdf

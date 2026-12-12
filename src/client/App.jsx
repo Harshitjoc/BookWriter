@@ -18,6 +18,8 @@ import BoardPanel from './panels/BoardPanel.jsx';
 import DashboardPanel from './panels/DashboardPanel.jsx';
 import ExportPanel from './panels/ExportPanel.jsx';
 import PublishPanel from './panels/PublishPanel.jsx';
+import ProjectTransferPanel from './panels/ProjectTransferPanel.jsx';
+import { listLocalBooks, getLocalFile, saveLocalFile, bookHtmlPreviewUrl } from './lib/localLibrary.js';
 import Splitter from './components/Splitter.jsx';
 import useLayout, { EDIT_MIN, EDIT_MAX, OUT_MIN, OUT_MAX, PREVIEW_MIN } from './lib/useLayout.js';
 import useMediaQuery from './lib/useMediaQuery.js';
@@ -32,6 +34,13 @@ const NUDGE = 24;
 /* The width the desktop layout draws, and the one CSS draws for the collapse
  * variants must be the SAME line: 1100px is the widest the mobile rule allows. */
 const WIDE = '(min-width: 1101px)';
+
+/* The phone shell (Capacitor) runs the same UI with no server of its own:
+   when the server boot fails there, the app falls back to the on-device
+   library instead of an error screen. Desktop/Electron always loads the
+   local server URL, so it never takes this path. */
+const NATIVE_PHONE = typeof window !== 'undefined'
+  && (window.__PROOFPRESS_STANDALONE__ === true || window.Capacitor?.isNativePlatform?.() === true);
 
 const STEPS = [
   { id: 'build', label: 'build', title: 'Wrap your pages into book.html', verb: 'building' },
@@ -66,6 +75,8 @@ export default function App() {
   const [notice, setNotice] = useState(null);
   const [pane, setPane] = useState('edit');
   const [craftOpen, setCraftOpen] = useState(false);
+  const [standalone, setStandalone] = useState(false);
+  const [previewBlob, setPreviewBlob] = useState(null);
 
   /* The two side panels: open or closed, and how wide. `wide` is the same
      breakpoint the stylesheet uses — only on desktop do the collapse handles,
@@ -112,8 +123,30 @@ export default function App() {
     return list;
   }, []);
 
+  /* The offline shelf, in the same book shape the picker already reads. */
+  const loadLocalBooks = useCallback(async (pick) => {
+    const list = await listLocalBooks();
+    setBooks(list);
+    setSlug((cur) => {
+      const exists = (s) => !!s && list.some((b) => b.slug === s);
+      if (exists(pick)) return pick;
+      if (exists(cur)) return cur;
+      const saved = readSlug();
+      if (exists(saved)) return saved;
+      return list[0]?.slug || '';
+    });
+    return list;
+  }, []);
+
   useEffect(() => {
-    reloadBooks().catch((e) => setNotice({ kind: 'bad', text: e.message }));
+    reloadBooks().catch(async (e) => {
+      if (NATIVE_PHONE) {
+        setStandalone(true);
+        try { await loadLocalBooks(); } catch { /* empty shelf: the projects tab imports the first book */ }
+      } else {
+        setNotice({ kind: 'bad', text: e.message });
+      }
+    });
     api.getHealth().then(setHealth).catch(() => {});
     /* The scaffolds the picker offers. If this fails the bar still works: an
        empty list falls back to the server's own default template. */
@@ -123,7 +156,7 @@ export default function App() {
         setTplId((cur) => cur || def || list?.[0]?.id || '');
       })
       .catch(() => {});
-  }, [reloadBooks]);
+  }, [reloadBooks, loadLocalBooks]);
 
   /* Remember which project you are on, so a refresh lands back here. */
   useEffect(() => {
@@ -173,15 +206,27 @@ export default function App() {
   useEffect(() => {
     if (!file || !slug) return;
     let live = true;
-    api.getFile(slug, file.name)
+    const load = standalone ? getLocalFile(slug, file.name) : api.getFile(slug, file.name);
+    load
       .then((t) => { if (live) { setText(t); setDirty(false); setSaved(''); } })
       .catch((e) => { if (live) { setText(''); setNotice({ kind: 'bad', text: `${file.name}: ${e.message}` }); } });
     return () => { live = false; };
-  }, [slug, file?.name]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [slug, file?.name, standalone]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ------------------------------------------------------------------- save */
   const doSave = useCallback(async () => {
     if (!file || !slug || !dirty) return;
+    if (standalone) {
+      try {
+        await saveLocalFile(slug, file.name, text);
+        setDirty(false);
+        setSaved(`${file.name} saved on this device`);
+        setNotice(null);
+      } catch (e) {
+        setNotice({ kind: 'bad', text: e.message });
+      }
+      return;
+    }
     try {
       await api.saveFile(slug, file.name, text);
       setDirty(false);
@@ -315,7 +360,7 @@ export default function App() {
     }
   };
 
-  const pdfHref = `/preview/books/${slug}/${edition ? `book-${edition}` : 'book'}.pdf`;
+  const pdfHref = `${api.API_BASE}/preview/books/${slug}/${edition ? `book-${edition}` : 'book'}.pdf`;
 
   /* Add an approved draft to the interior file.
    *
@@ -414,6 +459,16 @@ export default function App() {
     ? (book?.builtEditions || []).includes(edition)
     : !!book?.hasBookHtml;
 
+  /* Standalone preview: the built book.html from the on-device copy, with
+     engine styles inlined (see localLibrary). Revoked on change/unmount. */
+  useEffect(() => {
+    if (!standalone || !slug) { setPreviewBlob(null); return undefined; }
+    let url = null;
+    let live = true;
+    bookHtmlPreviewUrl(slug).then((u) => { if (live) { url = u; setPreviewBlob(u); } }).catch(() => {});
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [standalone, slug, refreshKey]);
+
   return (
     <div
       className="app"
@@ -484,6 +539,14 @@ export default function App() {
         </div>
       </header>
 
+      {/* App sidebar on desktop, tool strip on the phone's tools pane. One
+          instance of the tool navigation, same groups and hooks as before —
+          only its home moved from the tools column head to the shell. */}
+      <aside className="appside" aria-label="Book tools">
+        <OutTabs tab={tab} onPick={setTab} shots={shots} lines={lines} checkResult={checkResult} />
+      </aside>
+
+      <div className="app-main">
       {showNew ? (
         <div className="newbook">
           <span>Start a new book:</span>
@@ -692,7 +755,7 @@ export default function App() {
         ) : null}
 
         <section className="col col-preview">
-          <Preview book={slug} edition={edition} refreshKey={refreshKey} built={isBuilt} />
+          <Preview book={slug} edition={edition} refreshKey={refreshKey} built={isBuilt} blobUrl={standalone ? previewBlob : null} />
           <div className="jump">
             <label htmlFor="jump-sheet">sheet</label>
             <input
@@ -729,7 +792,7 @@ export default function App() {
 
         <section className="col col-out">
           <div className="col-head">
-            <OutTabs tab={tab} onPick={setTab} shots={shots} lines={lines} checkResult={checkResult} />
+            <span className="out-title">{tab}</span>
             {wide ? (
               <button
                 className="iconbtn"
@@ -769,6 +832,13 @@ export default function App() {
             {tab === 'publish' ? (
               <PublishPanel book={slug} editions={book?.editions || []} onDone={reloadBooks} />
             ) : null}
+            {tab === 'projects' ? (
+              <ProjectTransferPanel
+                book={slug}
+                standalone={standalone}
+                onDone={(s) => (standalone ? loadLocalBooks(s) : reloadBooks(s))}
+              />
+            ) : null}
           </div>
         </section>
 
@@ -783,6 +853,7 @@ export default function App() {
           </button>
         ) : null}
       </main>
+      </div>
 
       {/* Deleting a project takes the whole folder with it, so it asks for the
           slug itself rather than a yes/no: a click cannot be a slip. */}

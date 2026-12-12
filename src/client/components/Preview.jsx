@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { API_BASE } from '../lib/api.js';
 
 /* The real built book.html, in an iframe, served raw off disk by /preview.
    Nothing here re-renders or re-implements a page: if it looks right here it is
@@ -10,15 +11,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
    the iframe, carries the scrollbar), and `zoom` is set on the document root
    so the sheet itself scales. Widening alone only shows MORE desk — the paper
    stayed 176mm and the readout lied. */
-export default function Preview({ book, edition, refreshKey, built }) {
+export default function Preview({ book, edition, refreshKey, built, blobUrl = null }) {
   const [nonce, setNonce] = useState(0);
   const [zoom, setZoom] = useState(1.0);
   const [trim, setTrim] = useState(null);
   const frame = useRef(null);
 
-  const target = edition
-    ? `/preview/books/${book}/book-${edition}.html?v=${refreshKey}.${nonce}`
-    : `/preview/books/${book}/book.html?v=${refreshKey}.${nonce}`;
+  /* Standalone mode (no server): the built book.html stored on the device
+     is shown from a blob URL, with the engine assets it links resolved by
+     the bundled copies next to the app — see localLibrary. */
+  const target = blobUrl || (edition
+    ? `${API_BASE}/preview/books/${book}/book-${edition}.html?v=${refreshKey}.${nonce}`
+    : `${API_BASE}/preview/books/${book}/book.html?v=${refreshKey}.${nonce}`);
 
   const applyZoom = useCallback(() => {
     const doc = frame.current?.contentDocument;

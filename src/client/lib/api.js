@@ -4,8 +4,18 @@
 
 import { loadKeys } from '../../shared/byok.js';
 
+/* Where the server lives. Empty means "same origin" (the normal cockpit).
+   The phone shell sets `window.__PROOFPRESS_API_BASE__` (or the user saves a
+   server URL in settings, stored as `proofpressServerUrl`) so the bundled
+   app UI can talk to a desktop server on the home network while running
+   standalone on the phone. */
+export const API_BASE = (typeof window !== 'undefined'
+  ? (window.__PROOFPRESS_API_BASE__ || (() => { try { return localStorage.getItem('proofpressServerUrl') || ''; } catch { return ''; } })())
+  : '');
+const apiUrl = (path) => (API_BASE && path.startsWith('/') ? `${API_BASE}${path}` : path);
+
 async function json(url, opts) {
-  const r = await fetch(url, opts);
+  const r = await fetch(apiUrl(url), opts);
   let j;
   try { j = await r.json(); } catch { j = null; }
   if (!r.ok) throw new Error((j && j.error) || `request failed (${r.status})`);
@@ -60,7 +70,7 @@ async function readSSE(res, { onStart, onLine, onPlan } = {}) {
 async function stream(url, body, handlers, signal) {
   let res;
   try {
-    res = await fetch(url, {
+    res = await fetch(apiUrl(url), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -104,7 +114,7 @@ export const newBook = (slug, template) =>
 /* The scaffolds the new-book picker may offer, in catalog order. */
 export const getTemplates = () => json('/api/templates');
 
-export const cancelRun = (id) => fetch(`/api/cancel?id=${encodeURIComponent(id)}`);
+export const cancelRun = (id) => fetch(apiUrl(`/api/cancel?id=${encodeURIComponent(id)}`));
 
 /* Remove a whole book folder, generated output included. `confirm` must equal
    the slug: the server refuses a delete the UI did not mean. */
@@ -135,7 +145,7 @@ export const getDiagramExample = (kind) =>
 
 /* Compile a spec to SVG. A bad spec is a 400 with an explanation, not a crash. */
 export const compileDiagram = async (spec) => {
-  const r = await fetch('/api/diagram', {
+  const r = await fetch(apiUrl('/api/diagram'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ spec }),
@@ -212,6 +222,30 @@ export const renderShorts = (book, payload = {}) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ book, action: 'render', ...payload }),
   });
+
+/* Move one book between devices as a single zip (see /api/export-project).
+   Export is a plain download; import sends the file base64-encoded like the
+   other uploads, and a 409 comes back with { exists: true } so the panel can
+   ask before overwriting the copy already on this device. */
+export const exportProjectUrl = (book) => apiUrl(`/api/export-project?book=${encodeURIComponent(book)}`);
+export const importProject = (payload) =>
+  json('/api/import-project', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+/* Import without throwing on a 409, so the panel can offer "replace" with the
+   server's own { slug, exportedAt } facts instead of an error string. */
+export async function importProjectDetailed(payload) {
+  const r = await fetch(apiUrl('/api/import-project'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await r.json().catch(() => ({}));
+  return { status: r.status, body };
+}
 
 /* Runs a tool and streams its output back through onLine as it arrives, so the
    console fills in live rather than appearing all at once when it finishes.

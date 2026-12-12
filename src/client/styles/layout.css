@@ -233,3 +233,93 @@ body.col-resizing iframe { pointer-events: none; }
   .toolbar-more { display: block; }
   .facts { display: none; }
 }
+
+/* ==========================================================================
+   App shells (desktop window + phone)
+   --------------------------------------------------------------------------
+   The same cockpit, two app frames. Desktop gets a real sidebar: the tool
+   groups live there full-height, menus fly out to the right, and the desk
+   (edit | preview | tools) sits beside it. The phone gets a bottom tab
+   bar where the pane switcher used to sit at the top, and the tool groups
+   become a horizontal strip that only appears on the tools pane. Every
+   class the suites drive (.tab-grp, .tab-menu, .paneswitch, rails) keeps
+   its name and behaviour — this is placement and touch size, not a new
+   set of hooks.
+   ========================================================================== */
+
+.appside { display: none; }
+.app-main { display: contents; }
+.out-title {
+  font-size: var(--fs-sm); font-weight: 600; color: var(--muted);
+  text-transform: capitalize; letter-spacing: 0.02em;
+}
+
+@media (min-width: 1101px) {
+  .app {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .app > .top { grid-column: 1 / -1; }
+  .appside {
+    display: block; grid-row: 2; min-height: 0;
+    /* Visible, not auto: a scroll container would clip the group fly-out
+       menus (overflow on one axis forces the other to auto). Five short
+       groups fit the rail height; if they ever grow, this is the line. */
+    overflow: visible;
+    padding: var(--s3) var(--s2);
+    background: var(--panel); border-right: 1px solid var(--line);
+  }
+  .app-main {
+    grid-column: 2; grid-row: 2;
+    display: flex; flex-direction: column;
+    min-height: 0; min-width: 0;
+  }
+  .app-main .grid { flex: 1 1 auto; min-height: 0; }
+  .appside .tab-groups { flex-direction: column; flex-wrap: nowrap; gap: var(--s1); }
+  .appside .tab-grp-btn {
+    width: 100%; height: 40px; justify-content: flex-start;
+    padding: 0 var(--s2); font-size: var(--fs-sm); text-transform: capitalize;
+  }
+  .appside .tab-grp-btn .caret { margin-left: auto; }
+  .appside .tab-menu { top: -2px; left: calc(100% + 8px); min-width: 204px; }
+}
+
+@media (max-width: 1100px) {
+  /* The tool strip belongs to the tools pane only: on the other panes the
+     phone is busy editing or reading, and the strip would just be noise. */
+  .app[data-pane="out"] .appside {
+    display: block; flex: 0 0 auto;
+    padding: var(--s2);
+    background: var(--panel); border-bottom: 1px solid var(--line);
+  }
+  .appside .tab-groups { flex-wrap: nowrap; overflow-x: auto; }
+  .appside .tab-grp-btn { min-height: 44px; white-space: nowrap; }
+  /* Bottom tab bar: the pane switcher where a thumb expects it, clear of
+     the editor and the desk, with the content padded so nothing hides
+     behind it. */
+  .paneswitch {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    display: flex; gap: 2px;
+    padding: var(--s1) var(--s2) calc(var(--s1) + env(safe-area-inset-bottom, 0px));
+    background: var(--panel-2); border: 0; border-top: 1px solid var(--line);
+    border-radius: 0;
+  }
+  .paneswitch button {
+    flex: 1 1 auto; min-height: 52px;
+    font-size: var(--fs-sm); font-weight: 600; text-transform: capitalize;
+  }
+  .app-main {
+    display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0;
+    padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+@media (max-width: 820px) {
+  /* Thumb-sized targets on the phone shell. The desktop sizes above stay. */
+  .mini, .step { min-height: 44px; }
+  .field select { height: 44px; }
+  .col-head .tabs .tab { min-height: 44px; }
+  .tab-item { min-height: 44px; }
+  input, select, textarea { font-size: 16px; }
+}

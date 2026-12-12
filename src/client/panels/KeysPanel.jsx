@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from 'react';
 import * as api from '../lib/api.js';
-import { KEY_NAMES, loadKeys, saveKeys, clearKeys, maskKey, loadGlobalPrefs, saveGlobalPrefs, clearGlobalPrefs } from '../../shared/byok.js';
+import { KEY_NAMES, loadKeys, saveKeys, clearKeys, maskKey, loadGlobalPrefs, saveGlobalPrefs, clearGlobalPrefs, storedKeysLocation } from '../../shared/byok.js';
 
 /* The keys tab. Every paid or quota-bound provider the engine knows about gets
  * one row, and the user pastes the key next to it. The defaults are the
@@ -101,6 +101,8 @@ export default function KeysPanel() {
         Bring your own key. Anything you enter here overrides <code>.env</code> for the next
         draft or image request and nothing else. Keys are not written anywhere by this
         page unless you tick the box below, and they are never shown back once set.
+        They stay in {storedKeysLocation().label}, and they are never included when you
+        export a project to move it between devices.
       </p>
 
       <div className="draft-form" style={{ flexDirection: 'column' }}>

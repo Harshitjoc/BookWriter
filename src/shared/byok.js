@@ -146,6 +146,26 @@ export function clearGlobalPrefs() {
   } catch { /* nothing to do */ }
 }
 
+/* Where the keys typed on this device actually live, in words the keys tab can
+   show. The desktop/phone shells set `window.__PROOFPRESS_APP__` (Electron
+   preload / Capacitor) so the label can name the app; the async OS-vault
+   bridge (Keychain/Keystore/safeStorage) that would make `secure` true is a
+   deliberate follow-up — until it lands this reports the sync storage the
+   keys really use, and never claims more. Keys are never written into book
+   folders or project exports either way: they exist only in this layer. */
+export function storedKeysLocation() {
+  if (typeof window !== 'undefined') {
+    const app = window.__PROOFPRESS_APP__;
+    if (app) {
+      return { kind: 'app-device-storage', secure: false, label: `the ${app} app on this device` };
+    }
+    if (typeof window.Capacitor?.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
+      return { kind: 'app-device-storage', secure: false, label: 'this phone app on this device' };
+    }
+  }
+  return { kind: 'browser-storage', secure: false, label: 'this browser on this device' };
+}
+
 /* Show enough to recognise a key, not enough to reuse it. This is rendered in
    the UI, so it is allowed to be a dim placeholder rather than a value. */
 export function maskKey(v) {

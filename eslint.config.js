@@ -20,6 +20,8 @@ const BROWSER = {
   ResizeObserver: 'readonly', MutationObserver: 'readonly', IntersectionObserver: 'readonly',
   performance: 'readonly', structuredClone: 'readonly',
   getComputedStyle: 'readonly', self: 'readonly', matchMedia: 'readonly',
+  indexedDB: 'readonly', DecompressionStream: 'readonly', CompressionStream: 'readonly',
+  Response: 'readonly',
 };
 
 /* The engine, the server and the tests are node, and they run whatever the

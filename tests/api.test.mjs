@@ -9,6 +9,7 @@ import path from 'node:path';
    (PROOFPRESS_NO_DOTENV + provider keys stripped), so the suite must not
    depend on a developer's .env to behave the same way the server does. */
 import { group, ok, report, withServer, runTool, withScratch, cleanStale, readSSE, fakeModel, safeRm, writeFileRetry, ROOT } from './harness.mjs';
+import { zipStore, unzipStore } from '../src/engine/tools/lib/zip.mjs';
 
 /* A crashed run must not leak a scratch book into the next run's listing. */
 cleanStale();
@@ -316,6 +317,56 @@ await withServer(async (base) => {
     ok('/preview refuses an unknown dotfile', dotgit.status === 403, String(dotgit.status));
     const weird = await fetch(`${base}/preview/src/engine/tools/check.mjs.exe`);
     ok('/preview refuses an unknown extension', weird.status === 403, String(weird.status));
+  }
+
+  /* ------------------------------------------------- project export / import
+     The transfer path between an independent desktop and phone: one zip
+     per book, manifest first-class, and an existing slug is never
+     overwritten without an explicit replace. */
+  group('project export and import');
+  {
+    await withScratch(async () => {
+      const built = await runTool(base, 'build', 'uitest');
+      ok('the scratch book builds for export', built.code === 0, String(built.code));
+      const exp = await fetch(`${base}/api/export-project?book=uitest`);
+      ok('export streams a zip', exp.status === 200 && /zip/.test(exp.headers.get('content-type') || ''), String(exp.status));
+      const zipBuf = Buffer.from(await exp.arrayBuffer());
+      const entries = unzipStore(zipBuf);
+      const manifest = JSON.parse(entries.get('manifest.json').toString('utf8'));
+      ok('the manifest names the book and when it was exported',
+        manifest.app === 'proofpress' && manifest.slug === 'uitest' && typeof manifest.exportedAt === 'string');
+      ok('the zip carries the sources and the built book',
+        entries.has('book.json') && entries.has('uitest.html') && entries.has('VOICE.md') && entries.has('book.html'));
+      ok('no secrets or heavy trees ride along',
+        ![...entries.keys()].some((n) => n.startsWith('.') || n.startsWith('video/') || n.startsWith('shorts/')));
+
+      const post = (body) => fetch(`${base}/api/import-project`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      const b64 = zipBuf.toString('base64');
+      const clash = await post({ fileBase64: b64 });
+      const clashBody = await clash.json();
+      ok('import without replace refuses an existing slug',
+        clash.status === 409 && clashBody.exists === true, String(clash.status));
+      const fresh = await post({ fileBase64: b64, slug: 'uitest-imported' });
+      const freshBody = await fresh.json();
+      ok('import under a new slug succeeds and renames the interior',
+        fresh.status === 200 && freshBody.slug === 'uitest-imported'
+        && fs.existsSync(path.join(ROOT, 'books', 'uitest-imported', 'uitest-imported.html')),
+        JSON.stringify(freshBody));
+      const replaced = await post({ fileBase64: b64, slug: 'uitest-imported', replace: true });
+      ok('import with replace overwrites deliberately',
+        replaced.status === 200 && (await replaced.json()).replaced === true, String(replaced.status));
+      const evilZip = zipStore([
+        { name: 'book.json', data: '{}' },
+        { name: '../evil.html', data: 'x' },
+      ]);
+      const evil = await post({ fileBase64: evilZip.toString('base64'), slug: 'uitest-evil' });
+      ok('a traversal entry in the zip is refused', evil.status === 400, String(evil.status));
+      ok('nothing escaped the library',
+        !fs.existsSync(path.join(ROOT, 'books', 'evil.html')) && !fs.existsSync(path.join(ROOT, 'books', 'uitest-evil')));
+      safeRm(path.join(ROOT, 'books', 'uitest-imported'), { recursive: true, force: true });
+    });
   }
 
   /* --------------------------------------------------------- the build --out fence */

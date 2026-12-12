@@ -105,7 +105,7 @@ await withServer(async (base) => {
         diagram: ['make', 'diagram'], draft: ['make', 'draft'],
         photo: ['make', 'assets'], 'from source': ['make', 'source'],
         storyboard: ['film', 'storyboard'], video: ['film', 'video'],
-        export: ['ship', 'export'], publish: ['ship', 'publish'],
+        export: ['ship', 'export'], publish: ['ship', 'publish'], projects: ['ship', 'projects'],
         console: ['system', 'console'], keys: ['system', 'keys'],
       };
       const pickTab = async (name) => {
@@ -460,6 +460,14 @@ await withServer(async (base) => {
       const cardBytes = await page.evaluate(async () =>
         (await (await fetch('/preview/books/uitest/card-2.html')).arrayBuffer()).byteLength);
       ok('card-2.html reaches disk', cardBytes > 100, `${cardBytes} bytes`);
+
+      group('the projects panel moves a book between devices');
+      await pickTab('projects');
+      await page.waitForSelector('.transfer', { timeout: 15000 });
+      ok('the transfer panel offers the current book as a zip',
+        /uitest\.proofpress\.zip/.test(await page.locator('.transfer').textContent() || ''));
+      ok('the transfer panel explains keys never ride along',
+        /never inside it/i.test(await page.locator('.transfer').textContent() || ''));
 
       group('the publish gate refuses a book with open facts');
       await pickTab('publish');

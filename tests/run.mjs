@@ -38,6 +38,7 @@ const SUITES = [
   { name: 'format', file: path.join(HERE, 'format.test.mjs') },
   { name: 'lang', file: path.join(HERE, 'lang.test.mjs') },
   { name: 'byok', file: path.join(HERE, 'byok.test.mjs') },
+  { name: 'zip-browser', file: path.join(HERE, 'zip-browser.test.mjs') },
   { name: 'from-source', file: path.join(HERE, 'from-source.test.mjs') },
   { name: 'pages', file: path.join(HERE, 'pages.test.mjs') },
   { name: 'storyboard', file: path.join(HERE, 'storyboard.test.mjs') },

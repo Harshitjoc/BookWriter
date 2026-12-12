@@ -7,7 +7,7 @@
    ========================================================================== */
 import { group, ok, report } from './harness.mjs';
 import {
-  KEY_NAMES, sanitizeKeys, mergeEnv, loadKeys, saveKeys, clearKeys, maskKey,
+  KEY_NAMES, sanitizeKeys, mergeEnv, loadKeys, saveKeys, clearKeys, maskKey, storedKeysLocation,
 } from '../src/shared/byok.js';
 import { resolve as resolveProvider } from '../src/engine/tools/llm.mjs';
 
@@ -100,5 +100,13 @@ ok('the middle is replaced, only the head and a breath of the tail remain', (() 
   const m = maskKey('sk-live-abcdefghijk');
   return m.startsWith('sk-') && !m.includes('live-abcde') && m.length <= 8;
 })());
+
+group('where the keys live is reported honestly');
+{
+  const loc = storedKeysLocation();
+  ok('outside an app shell the keys are browser storage on this device',
+    loc.kind === 'browser-storage' && /this browser/.test(loc.label), loc.label);
+  ok('the report never claims a secure vault it is not using', loc.secure === false);
+}
 
 report('byok');

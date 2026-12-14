@@ -16,6 +16,18 @@ const canonical = (html) =>
   html.match(/<link\s+[^>]*rel="canonical"[^>]*href="([^"]+)"/i)?.[1] || '';
 
 const landing = read('landing/index.html');
+const readme = read('README.md');
+for (const image of [
+  'landing/showcase-pages.webp',
+  'landing/page-photo-and-diagram.webp',
+  'landing/generated-pages.webp',
+]) {
+  assert.ok(readme.includes(`](${image})`), `README displays ${image}`);
+  const bytes = fs.readFileSync(path.join(ROOT, image));
+  assert.equal(bytes.toString('ascii', 0, 4), 'RIFF', `${image} has a RIFF header`);
+  assert.equal(bytes.toString('ascii', 8, 12), 'WEBP', `${image} is WebP data`);
+}
+
 assert.match(landing, /<html lang="en">/i, 'landing page declares its language');
 assert.match(landing, /<title>[^<]{10,70}<\/title>/i, 'landing page has a descriptive title');
 assert.ok(meta(landing, 'description').length >= 80, 'landing page has a useful meta description');

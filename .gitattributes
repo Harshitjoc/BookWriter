@@ -4,3 +4,17 @@
 # committed bytes. Blobs in this repo are already LF, so this changes
 # only how working trees are written, never file contents.
 * text eol=lf
+
+# These formats are binary; line-ending normalization corrupts their contents.
+*.gif -text
+*.ico -text
+*.jpeg -text
+*.jpg -text
+*.mp4 -text
+*.otf -text
+*.pdf -text
+*.png -text
+*.ttf -text
+*.webp -text
+*.woff -text
+*.woff2 -text

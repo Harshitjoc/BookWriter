@@ -64,7 +64,7 @@ dependencies and scripts.
 
 ## What it makes
 
-![Ten finished pages from the showcase book: resting meat, the bloom, companion planting, packing cubes, golden hour, progressive overload, spaced repetition, the fork, the emergency fund, circuit breaker.](books/showcase/showcase-pages.png)
+![Ten finished pages from the showcase book: resting meat, the bloom, companion planting, packing cubes, golden hour, progressive overload, spaced repetition, the fork, the emergency fund, circuit breaker.](landing/showcase-pages.webp)
 
 Ten pages, ten subjects, one engine. Cooking, coffee, gardening, travel, photography,
 fitness, language, chess, money, code. None of them is a mockup: that is the actual
@@ -73,7 +73,7 @@ again.
 
 ### One page, close up
 
-![Two pages side by side. On the left, a photo page about resting meat. On the right, a diagram page about circuit breakers.](docs/images/page-photo-and-diagram.png)
+![Two pages side by side. On the left, a photo page about resting meat. On the right, a diagram page about circuit breakers.](landing/page-photo-and-diagram.webp)
 
 Five of the ten carry a **photograph**, because the thing being taught is physical. Five
 carry an **SVG diagram**, because the thing being taught is a mechanism. Both bands are
@@ -86,7 +86,7 @@ you read the paragraph.
 
 ### And the parts you do not write
 
-![The four generated pages: a cover, a contents with real page numbers, a part divider, and an alphabetical index.](docs/images/generated-pages.png)
+![The four generated pages: a cover, a contents with real page numbers, a part divider, and an alphabetical index.](landing/generated-pages.webp)
 
 The cover, the copyright page, the contents **with real page numbers**, a divider in
 front of every part, and an alphabetical index. One page counter runs through all of it,

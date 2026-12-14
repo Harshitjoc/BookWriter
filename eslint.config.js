@@ -79,6 +79,7 @@ export default [
       'src/engine/tools/**/*.mjs',
       'tests/ui.test.mjs',
       'tests/motion.test.mjs',
+      'tests/seo-browser.test.mjs',
     ],
     languageOptions: { globals: { ...NODE, ...BROWSER } },
   },

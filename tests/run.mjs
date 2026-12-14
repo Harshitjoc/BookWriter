@@ -32,6 +32,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 
 const SUITES = [
+  { name: 'seo', file: path.join(HERE, 'seo.test.mjs') },
+  { name: 'seo-browser', file: path.join(HERE, 'seo-browser.test.mjs') },
   /* No server, no ports, no network. Run it first: it is instant, and if the
      provider layer is broken nothing after it matters. */
   { name: 'llm', file: path.join(HERE, 'llm.test.mjs') },

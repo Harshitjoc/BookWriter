@@ -2,14 +2,18 @@
 
 **Write one page at a time. Get a real book.**
 
+[![MIT License](https://img.shields.io/badge/license-MIT-4338ca.svg)](LICENSE)
+[![Node.js 20.19+](https://img.shields.io/badge/Node.js-20.19%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-5146d8.svg)](package.json)
+
 A page here is a rigid box, 176 by 250 millimetres, which is B5. The same CSS drives the
-screen and the print, so what you are looking at is what comes out of the printer. You
-write one concept per page, an AI lays it out and draws the diagram, and one command
-wraps the pages in a cover, a contents, part dividers and an index, then turns the whole
-thing into a PDF.
+screen and the print, so what you are looking at is what comes out of the printer. Write
+one concept per page; AI can help draft a page, but the engine works just as well with
+pages you write by hand. One command wraps them in a cover, contents, part dividers and
+an index, then exports the book as a PDF.
 
 B5 is the default, not the only option. A book can be trimmed to `a5`, `a4`,
-`six-by-nine` or `b5-landscape`, dressed in one of four themes, and have its pages follow
+`six-by-nine` or `b5-landscape`, dressed in one of six themes, and have its pages follow
 a named shape — `standard`, `procedure`, `recipe`, `exercise`, `reference`. Three fields in
 `book.json`, no template to copy. All of it is defined in one file,
 [`src/engine/defaults.json`](src/engine/defaults.json).
@@ -30,6 +34,31 @@ step — the five files and which one is generated, why your interior is a *pool
 rather than a sequence, how `book.json` picks the pages and in what order, where the page
 numbers come from, and why the PDF matches the screen. It traces a real book from six files
 to a six-page PDF, with the arithmetic that explains the page count.
+
+Proofpress is for independent nonfiction authors, educators, consultants and technical
+communicators who want a deliberate page for each idea and a book they can inspect before
+export. It is an engine, not a hosted writing service: your files stay editable, AI is
+optional, and the same local tools power both the command line and the cockpit.
+
+**Stack:** Node.js powers the engine and CLI; React and Vite power the optional browser
+cockpit; Electron packages the desktop app; Capacitor builds the Android shell; Playwright
+Chromium measures and exports pages. See [`package.json`](package.json) for the exact
+dependencies and scripts.
+
+## On this page
+
+- [What it makes](#what-it-makes)
+- [Download the apps](#download-the-apps)
+- [Start here](#start)
+- [Make your own book](#your-own-book)
+- [Use the browser cockpit](#or-point-and-click-instead)
+- [Draft, import, film and export](#a-film-from-the-same-pages)
+- [Change the engine safely](#changing-the-engine-safely)
+- [How the build loop works](#the-loop-honestly)
+- [Project structure](#what-is-where)
+- [Common questions](#common-questions)
+- [Contributing](#contributing)
+- [License](#licence)
 
 ---
 
@@ -382,23 +411,36 @@ books/
   `../../src/engine/…`.
 - **One concept per page.** If it needs two pages, it is two concepts.
 
----
+## Common questions
 
-## Books made with this
+### Does Proofpress require AI?
 
-I built this engine for my own books, and these are the ones it produced. They are also
-the honest answer to "does this actually work on a real book".
+No. The book engine, browser cockpit and export workflow can be used without an AI provider.
+Drafting and image generation are optional; local models are supported, and the tools gate
+paid providers rather than selecting them silently.
 
-- **[Vibe Engineering Blocks, the free edition](https://learnwithhasan.com/blocks/?utm_source=github&utm_medium=referral&utm_campaign=blocks)**
-  — 47 pages, free. One concept per page, exactly like the showcase. The fastest way to
-  see what a finished book off this engine reads like.
-- **[Vibe Engineering Blocks, the full edition](https://learnwithhasan.com/books/vibe-engineering-blocks-full-edition/?utm_source=github&utm_medium=referral&utm_campaign=blocks)**
-  — the paid one. Same engine, more pages.
+### Which book formats can it create?
 
-And there is a video walking through the whole thing:
+The engine exports print-ready PDF, reflowable EPUB3, and a standalone web HTML edition.
+You can also export one page as an HTML, PNG or Markdown card.
 
-- **[Watch this engine get built and used, start to finish](https://www.youtube.com/watch?v=EkniwM6Av8E)**
-  — how the pages, the diagrams and the book come together, and what it still takes to do it well.
+### Is B5 the only supported page size?
+
+No. B5 is the default; A5, A4, six-by-nine-inch and B5 landscape are also available. See
+[`src/engine/defaults.json`](src/engine/defaults.json) for the supported sizes, themes and
+page shapes.
+
+### Where should I start?
+
+Follow [the guide](docs/GUIDE.md) to build a first book, or read
+[how the pipeline works](docs/HOW-IT-WORKS.md) if you already have source pages.
+
+## Contributing
+
+Issues and pull requests are welcome. Before changing the engine, run
+[`npm run lint`](package.json) and [`npm test`](package.json); the test suite includes
+real-browser checks and a regression gate for every committed book. Read
+[the authoring rules](CLAUDE.md) before changing page layout or print behavior.
 
 ## Licence
 
@@ -406,5 +448,5 @@ MIT for the engine. The fonts are SIL Open Font Licence and the showcase photogr
 public domain. **What you make with it is yours**: the licence covers this engine, not
 your book, and you owe nothing on what you sell. See [LICENSE](LICENSE).
 
-Built by Hasan Aboul Hasan for his own books, and opened up because the engine was never
+Built by Harshit Joshi for his own books, and opened up because the engine was never
 the hard part. The hard part is reading every page.

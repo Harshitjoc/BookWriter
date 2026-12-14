@@ -40,6 +40,10 @@ jobs:
         run: |
           mkdir -p _site/books/showcase _site/books/starter _site/books/life-is-not-fair _site/src
           cp landing/index.html _site/index.html
+          cp landing/robots.txt _site/robots.txt
+          cp landing/sitemap.xml _site/sitemap.xml
+          cp landing/proofpress-mark.svg _site/proofpress-mark.svg
+          cp landing/showcase-pages.webp landing/page-photo-and-diagram.webp landing/generated-pages.webp landing/page-anatomy.webp _site/
           cp -r docs/images _site/images
           cp books/showcase/book.html _site/books/showcase/book.html
           cp -r books/showcase/images _site/books/showcase/images

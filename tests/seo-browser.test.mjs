@@ -81,6 +81,28 @@ try {
     await image.scrollIntoViewIfNeeded();
     await image.evaluate((element) => element.decode());
   }
+  const imageContent = await page.locator('img[src$=".webp"]').evaluateAll((images) =>
+    images.map((image) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 32;
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let opaque = 0;
+      const colors = new Set();
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i + 3] > 0) opaque++;
+        colors.add(`${pixels[i]},${pixels[i + 1]},${pixels[i + 2]},${pixels[i + 3]}`);
+      }
+      return { src: image.getAttribute('src'), opaque, colors: colors.size };
+    }),
+  );
+  assert.ok(imageContent.length > 0);
+  for (const image of imageContent) {
+    assert.ok(image.opaque > 0, `${image.src} contains visible pixels`);
+    assert.ok(image.colors > 1, `${image.src} contains image detail`);
+  }
+
   await page.evaluate(() => window.scrollTo(0, 0));
   if (process.env.PROOFPRESS_SCREENSHOT_DIR) {
     await fs.mkdir(process.env.PROOFPRESS_SCREENSHOT_DIR, { recursive: true });
